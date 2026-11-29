@@ -30,7 +30,7 @@ struct LibraryView: View {
                                 HStack(spacing: 8) {
                                     Text("\(clockText(workout.work)) work").foregroundStyle(Theme.work)
                                     Text("\(clockText(workout.rest)) rest").foregroundStyle(Theme.rest)
-                                    Text("\(workout.getReady)s ready").foregroundStyle(Theme.ready)
+                                    Text("\(workout.switchTime)s switch").foregroundStyle(Theme.ready)
                                 }.font(.system(size: 10, weight: .medium))
                             }
                             Spacer(minLength: 8)

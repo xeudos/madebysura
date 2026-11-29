@@ -95,7 +95,8 @@ final class AudioGuide {
     private static func makeTrack(phases: [WorkoutPhase], countdownSeconds: Int, finalTone: Bool) throws -> URL {
         var tones: [Tone] = []
         var elapsed = 0
-        for phase in phases {
+        for (index, phase) in phases.enumerated() {
+            let lead = CountdownSchedule.lead(for: phases, index: index, warning: countdownSeconds)
             let frequency: Double
             switch phase.kind {
             case .work: frequency = 1100
@@ -103,7 +104,7 @@ final class AudioGuide {
             default: frequency = 700
             }
             tones.append(Tone(start: Double(elapsed), length: 0.28, frequency: frequency))
-            for seconds in CountdownSchedule.seconds(duration: phase.duration, lead: countdownSeconds) {
+            for seconds in CountdownSchedule.seconds(duration: phase.duration, lead: lead) {
                 tones.append(Tone(start: Double(elapsed + phase.duration - seconds),
                                   length: 0.10, frequency: 850))
             }

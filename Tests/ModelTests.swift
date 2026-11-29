@@ -2,29 +2,50 @@ import XCTest
 @testable import Interval
 
 final class TimelineTests: XCTestCase {
-    func testGetReadyBeforeEveryWorkAndCooldown() {
-        let w = Workout(name: "Test", warmup: 3, getReady: 2, work: 10, rest: 5, rounds: 2, sets: 2, recovery: 9, cooldown: 4)
-        XCTAssertEqual(w.phases.map(\.kind), [.warmup, .prepare, .work, .rest, .prepare, .work, .recover,
-                                              .prepare, .work, .rest, .prepare, .work, .prepare, .cooldown])
-        XCTAssertEqual(w.totalDuration, 76)
+    func testGetReadyAtStartAndAfterEveryWork() {
+        let w = Workout(name: "Test", warmup: 3, getReady: 2, switchTime: 4, work: 10, rest: 5, rounds: 2, sets: 2,
+                        recovery: 9, cooldown: 4)
+        XCTAssertEqual(w.phases.map(\.kind), [.warmup, .prepare, .work, .prepare, .rest, .work, .prepare, .recover,
+                                              .work, .prepare, .rest, .work, .prepare, .cooldown])
+        XCTAssertEqual(w.totalDuration, 84)
         XCTAssertEqual(w.phases.reduce(0) { $0 + $1.duration }, w.totalDuration)
         XCTAssertEqual(w.phases.filter { $0.kind == .work }.map(\.set), [1, 1, 2, 2])
         XCTAssertEqual(w.phases[1].name, "Up next: Work")
+        XCTAssertEqual(w.phases[1].duration, 2)
+        XCTAssertEqual(w.phases[3].name, "Up next: Rest")
+        XCTAssertEqual(w.phases[3].duration, 4)
+        XCTAssertEqual(Workout().getReady, 5)
+        XCTAssertEqual(Workout().switchTime, 5)
+    }
+    func testBeepsPerPhase() {
+        let w = Workout(getReady: 5, switchTime: 5, work: 30, rest: 20, rounds: 2, sets: 1, recovery: 0, cooldown: 0,
+                        countdownSeconds: 3)
+        let p = w.phases
+        XCTAssertEqual(p.map(\.kind), [.prepare, .work, .prepare, .rest, .work])
+        XCTAssertEqual(CountdownSchedule.lead(for: p, index: 0, warning: 3), 5, "Get ready beeps every second")
+        XCTAssertEqual(CountdownSchedule.lead(for: p, index: 1, warning: 3), 0, "No end-of-work beeps before the block")
+        XCTAssertEqual(CountdownSchedule.lead(for: p, index: 3, warning: 3), 3, "Rest keeps its beeps")
+        XCTAssertEqual(CountdownSchedule.lead(for: p, index: 4, warning: 3), 3)
+        XCTAssertEqual(CountdownSchedule.seconds(duration: 5, lead: 5), [4, 3, 2, 1])
+        let noSwitch = Workout(getReady: 0, switchTime: 0, work: 30, rest: 20, rounds: 2, sets: 1, recovery: 0, cooldown: 0)
+        XCTAssertEqual(noSwitch.phases.map(\.kind), [.work, .rest, .work])
+        XCTAssertEqual(CountdownSchedule.lead(for: noSwitch.phases, index: 0, warning: 3), 3)
     }
     func testNoCooldownMeansNoTrailingGetReady() {
         let w = Workout(getReady: 5, work: 10, rest: 5, rounds: 1, sets: 1, recovery: 0, cooldown: 0)
         XCTAssertEqual(w.phases.map(\.kind), [.prepare, .work])
     }
     func testExactBoundariesAndLongWakeUp() {
-        let w = Workout(getReady: 3, work: 10, rest: 5, rounds: 2, sets: 1, recovery: 0, cooldown: 0)
+        let w = Workout(getReady: 3, switchTime: 5, work: 10, rest: 5, rounds: 2, sets: 1, recovery: 0, cooldown: 0)
         let p = w.phases
         XCTAssertEqual(TimelineSnapshot.at(0, phases: p).remaining, 3)
         XCTAssertEqual(TimelineSnapshot.at(2.1, phases: p).remaining, 1)
         XCTAssertEqual(TimelineSnapshot.at(3, phases: p).index, 1)
         XCTAssertEqual(TimelineSnapshot.at(13, phases: p).index, 2)
         XCTAssertEqual(TimelineSnapshot.at(18, phases: p).index, 3)
-        XCTAssertEqual(TimelineSnapshot.at(21, phases: p).index, 4)
-        XCTAssertTrue(TimelineSnapshot.at(31, phases: p).finished)
+        XCTAssertEqual(TimelineSnapshot.at(23, phases: p).index, 4)
+        XCTAssertFalse(TimelineSnapshot.at(32.9, phases: p).finished)
+        XCTAssertTrue(TimelineSnapshot.at(33, phases: p).finished)
         XCTAssertTrue(TimelineSnapshot.at(100000, phases: p).finished)
         XCTAssertEqual(TimelineSnapshot.at(-5, phases: p).progress, 0)
     }
@@ -50,13 +71,18 @@ final class TimelineTests: XCTestCase {
         let short = #"{"id":"6E1D3B7A-6D1B-4C55-9B7B-1C2D3E4F5A6B","name":"Old","prepare":15,"work":45,"rest":20,"rounds":4,"sets":3,"recovery":90,"cooldown":60,"exercises":["Squats"],"countdownSeconds":5}"#
         let a = try JSONDecoder().decode(Workout.self, from: Data(short.utf8))
         XCTAssertEqual(a.getReady, 15)
+        XCTAssertEqual(a.switchTime, 5)
         XCTAssertEqual(a.warmup, 0)
         XCTAssertEqual(a.countdownSeconds, 5)
         XCTAssertEqual(a.exercises, ["Squats"])
         let long = #"{"name":"Run","prepare":300,"work":60,"rest":120,"rounds":5,"sets":1,"recovery":0,"cooldown":300}"#
         let b = try JSONDecoder().decode(Workout.self, from: Data(long.utf8))
         XCTAssertEqual(b.warmup, 300)
-        XCTAssertEqual(b.getReady, 10)
+        XCTAssertEqual(b.getReady, 5)
+        let v2 = #"{"name":"2.0","warmup":0,"getReady":10,"work":30,"rest":15,"rounds":8,"sets":1,"recovery":60,"cooldown":30}"#
+        let c = try JSONDecoder().decode(Workout.self, from: Data(v2.utf8))
+        XCTAssertEqual(c.getReady, 5)
+        XCTAssertEqual(c.switchTime, 5)
     }
     func testRunSessionLabels() throws {
         let run = try XCTUnwrap(Workout.presets.first { $0.name == "Run session 2" })
@@ -64,6 +90,8 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(run.phases.first?.name, "Walk · 5 km/h")
         XCTAssertEqual(run.phases.filter { $0.kind == .work }.count, 5)
         XCTAssertEqual(run.phases.filter { $0.kind == .rest }.count, 4)
+        XCTAssertEqual(run.phases.filter { $0.kind == .prepare }.count, 6)
+        XCTAssertEqual(run.phases[1].duration, 5)
         XCTAssertEqual(run.phases.last?.name, "Walk · 4.5 km/h")
     }
     func testDurationAccountingAcrossPresets() {

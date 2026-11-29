@@ -23,12 +23,13 @@ struct ContentView: View {
 }
 
 private enum IntervalField: String, Identifiable {
-    case warmup, getReady, work, rest, recovery, cooldown
+    case warmup, getReady, work, switchTime, rest, recovery, cooldown
     var id: String { rawValue }
     var title: String {
         switch self {
         case .warmup: return "Warm up"
-        case .getReady: return "Get ready"
+        case .getReady: return "Get ready · start"
+        case .switchTime: return "Get ready · after work"
         case .work: return "Work"
         case .rest: return "Rest"
         case .recovery: return "Between sets"
@@ -38,7 +39,7 @@ private enum IntervalField: String, Identifiable {
     var kind: PhaseKind {
         switch self {
         case .warmup: return .warmup
-        case .getReady: return .prepare
+        case .getReady, .switchTime: return .prepare
         case .work: return .work
         case .rest: return .rest
         case .recovery: return .recover
@@ -48,7 +49,7 @@ private enum IntervalField: String, Identifiable {
     var color: Color { Theme.color(kind) }
     var icon: String { Theme.icon(kind) }
     var minimum: Int { self == .work ? 1 : 0 }
-    var maximum: Int { self == .getReady ? 30 : 3600 }
+    var maximum: Int { self == .getReady || self == .switchTime ? 30 : 3600 }
 }
 
 struct TimerHome: View {
@@ -64,6 +65,7 @@ struct TimerHome: View {
             switch field {
             case .warmup: return store.draft.warmup
             case .getReady: return store.draft.getReady
+            case .switchTime: return store.draft.switchTime
             case .work: return store.draft.work
             case .rest: return store.draft.rest
             case .recovery: return store.draft.recovery
@@ -73,6 +75,7 @@ struct TimerHome: View {
             switch field {
             case .warmup: store.draft.warmup = newValue
             case .getReady: store.draft.getReady = newValue
+            case .switchTime: store.draft.switchTime = newValue
             case .work: store.draft.work = newValue
             case .rest: store.draft.rest = newValue
             case .recovery: store.draft.recovery = newValue
@@ -95,9 +98,11 @@ struct TimerHome: View {
                             rowDivider
                             intervalRow(.work)
                             rowDivider
+                            intervalRow(.switchTime)
+                            rowDivider
                             intervalRow(.rest)
                         }.panel()
-                        Text("Get ready runs before every work interval and before the cool down.")
+                        Text("Get ready blocks beep every second. The end of each rest beeps with your countdown warning, then work starts.")
                             .font(.system(size: 11)).foregroundStyle(.secondary).padding(.leading, 4)
                     }
                     HStack(spacing: 12) {
@@ -221,7 +226,7 @@ struct TimerHome: View {
                     .gesture(DragGesture(minimumDistance: 12)
                         .onChanged { change in
                             if dragOrigin == nil { dragOrigin = binding.wrappedValue }
-                            let unit = field == .getReady ? 1 : 5
+                            let unit = field.kind == .prepare ? 1 : 5
                             let step = Int(change.translation.width / 8) * unit
                             binding.wrappedValue = min(field.maximum, max(field.minimum, (dragOrigin ?? 0) + step))
                         }.onEnded { _ in dragOrigin = nil })

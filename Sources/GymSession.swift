@@ -358,7 +358,9 @@ final class GymSession: ObservableObject {
     }
 
     private func countdownCue() {
-        guard running, remaining > 0, remaining <= countdownSeconds, remaining < stepDuration else { return }
+        var lead = countdownSeconds
+        if case .getReady = step { lead = min(10, stepDuration) }
+        guard running, remaining > 0, remaining <= lead, remaining < stepDuration else { return }
         let key = "\(remaining)"
         guard key != lastCue else { return }
         lastCue = key

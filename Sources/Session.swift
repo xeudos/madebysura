@@ -148,7 +148,8 @@ final class WorkoutSession: ObservableObject {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 }
                 lastCue = "\(snapshot.index)-\(snapshot.remaining)"
-            } else if snapshot.remaining <= countdownSeconds && snapshot.remaining > 0 {
+            } else if snapshot.remaining <= CountdownSchedule.lead(for: phases, index: snapshot.index, warning: countdownSeconds)
+                        && snapshot.remaining > 0 && snapshot.remaining < phase.duration {
                 let key = "\(snapshot.index)-\(snapshot.remaining)"
                 if key != lastCue {
                     if cue == .voice { guide.say("\(snapshot.remaining)") }

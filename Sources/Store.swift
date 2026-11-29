@@ -47,7 +47,12 @@ final class WorkoutStore: ObservableObject {
         routines = load("routines.v1", fallback: Routine.starters)
         logs = load("logs.v1", fallback: [SessionLog]())
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance.v1") ?? "") ?? .dark
-        cue = CueMode(rawValue: defaults.string(forKey: "cue.v1") ?? "") ?? .voice
+        if !defaults.bool(forKey: "beepsDefault.v2") {
+            // From 2.1 the cues are beeps only by default.
+            defaults.set(CueMode.beeps.rawValue, forKey: "cue.v1")
+            defaults.set(true, forKey: "beepsDefault.v2")
+        }
+        cue = CueMode(rawValue: defaults.string(forKey: "cue.v1") ?? "") ?? .beeps
         haptics = defaults.object(forKey: "haptics.v1") == nil ? true : defaults.bool(forKey: "haptics.v1")
         keepAwake = defaults.object(forKey: "awake.v1") == nil ? true : defaults.bool(forKey: "awake.v1")
         gym = GymLocation(rawValue: defaults.string(forKey: "gym.v1") ?? "") ?? .regular

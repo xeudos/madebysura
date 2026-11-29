@@ -30,7 +30,7 @@ struct SettingsView: View {
                         ForEach(1...10, id: \.self) { Text("\($0) seconds").tag($0) }
                     }
                 } footer: {
-                    Text("When the warning begins before the next interval. Each favorite remembers its own setting.")
+                    Text("Beeps at the end of each rest, recovery and warm up. Each favorite remembers its own setting.")
                 }.listRowBackground(Theme.surface)
 
                 Section {
@@ -62,7 +62,7 @@ struct SettingsView: View {
                             .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Interval").font(.system(size: 17, weight: .semibold))
-                            Text("Made by Sura · 2.0.0").font(.caption).foregroundStyle(.secondary)
+                            Text("Made by Sura · 2.1.0").font(.caption).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 6)
                 } footer: { Text("Your favorites, routines and log stay on this device. No account, ads, or subscriptions.") }
