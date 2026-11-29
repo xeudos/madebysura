@@ -31,13 +31,13 @@ struct GymView: View {
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
                             .frame(maxWidth: .infinity).padding(.vertical, 16)
                             .foregroundStyle(.secondary)
-                            .background(Theme.surface.opacity(0.6), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .glass(radius: 22)
                     }.buttonStyle(PressStyle())
                 }
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
             }
-            .background(Theme.background)
+            .background(AmbientBackground())
             .navigationTitle("Gym")
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineID: id) }
         }
@@ -53,7 +53,7 @@ struct GymView: View {
         return HStack(spacing: 15) {
             Image(systemName: routine.symbol).font(.system(size: 24, weight: .semibold))
                 .foregroundStyle(Theme.accent).frame(width: 56, height: 56)
-                .background(Theme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .glass(Theme.accent, radius: 18)
             VStack(alignment: .leading, spacing: 5) {
                 Text(routine.name).font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(.primary)
                 Text(routine.subtitle).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
@@ -111,7 +111,7 @@ struct RoutineDetailView: View {
                 ContentUnavailableView("Routine not found", systemImage: "dumbbell")
             }
         }
-        .background(Theme.background)
+        .background(AmbientBackground())
         .onAppear {
             guard !didLoad, let routine else { return }
             didLoad = true
@@ -123,18 +123,24 @@ struct RoutineDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 planCard(routine, index: index)
-                SmallLabel(title: "Exercises").padding(.leading, 4)
+                HStack {
+                    SmallLabel(title: "Exercises")
+                    Spacer()
+                    Label("Slide right to shuffle", systemImage: "shuffle")
+                        .font(.system(size: 11, weight: .medium)).foregroundStyle(.tertiary)
+                }.padding(.horizontal, 4)
                 VStack(spacing: 10) {
                     ForEach(routine.exercises) { exercise in
-                        row(exercise, isRehab: false)
+                        SlideToShuffle(enabled: exercise.group != nil) {
+                            shuffle(exercise)
+                        } content: {
+                            row(exercise, isRehab: false)
+                        }
+                        .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .opacity))
                     }
-                    addButton(title: "Add exercise") {
-                        let new = Exercise(name: "New exercise", weight: 20)
-                        store.routines[index].exercises.append(new)
-                        selected.insert(new.id)
-                        editing = EditTarget(id: new.id, isRehab: false)
-                    }
+                    libraryMenu(index: index)
                 }
+                .animation(.snappy, value: routine.exercises.map(\.id))
                 HStack {
                     SmallLabel(title: "Rehab · separate")
                     Spacer()
@@ -160,9 +166,8 @@ struct RoutineDetailView: View {
             }
             .disabled(plan.isEmpty).opacity(plan.isEmpty ? 0.45 : 1)
             .accessibilityIdentifier("gym.start")
-            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 14)
+            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
             .frame(maxWidth: 620).frame(maxWidth: .infinity)
-            .background(Theme.background)
         }
         .sheet(item: $editing) { target in
             ExerciseEditSheet(routineID: routineID, exerciseID: target.id, isRehab: target.isRehab)
@@ -170,7 +175,7 @@ struct RoutineDetailView: View {
         .fullScreenCover(isPresented: $showSession) {
             GymSessionScreen(title: routine.name, items: plan, gym: store.gym, getReady: store.gymGetReady,
                              transition: routine.transition, cue: store.cue, countdownSeconds: store.countdownSeconds,
-                             haptics: store.haptics, awake: store.keepAwake)
+                             haptics: store.haptics, awake: store.keepAwake, stretchFirst: store.stretchFirst)
         }
     }
 
@@ -187,7 +192,7 @@ struct RoutineDetailView: View {
                 Spacer()
                 Text(store.gym.rawValue).font(.system(size: 12, weight: .bold, design: .rounded))
                     .foregroundStyle(Theme.accent).padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Theme.accent.opacity(0.12), in: Capsule())
+                    .glass(Theme.accent, radius: 14)
             }
             HStack(spacing: 12) {
                 stepperBox(title: "Exercises", value: "\(count.wrappedValue) of \(routine.exercises.count)",
@@ -197,6 +202,10 @@ struct RoutineDetailView: View {
                            minus: { store.routines[index].transition = max(30, routine.transition - 15) },
                            plus: { store.routines[index].transition = min(600, routine.transition + 15) })
             }
+            Toggle(isOn: $store.stretchFirst) {
+                Label("Start with 10 min stretch", systemImage: "figure.flexibility")
+                    .font(.system(size: 14, weight: .semibold))
+            }.tint(Theme.stretch)
             Text("Rest between sets follows each exercise: 90 s for 8 reps, 75 s for 10, 60 s for 12+. Get ready (\(store.gymGetReady) s) runs before every set.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }
@@ -216,7 +225,7 @@ struct RoutineDetailView: View {
             }
         }
         .padding(12).frame(maxWidth: .infinity)
-        .background(Theme.elevated.opacity(0.6), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .glass(radius: 18)
     }
 
     private func isOn(_ exercise: Exercise, rehab: Bool) -> Bool {
@@ -254,7 +263,7 @@ struct RoutineDetailView: View {
 
             HStack(spacing: 6) {
                 RoundIconButton(icon: "minus", size: 30) { adjust(exercise, by: -exercise.increment) }
-                Text(exercise.kind.format(exercise.weight(at: store.gym)))
+                Text(weightLabel(exercise))
                     .font(Theme.numerals(14, weight: .bold)).monospacedDigit()
                     .frame(minWidth: 62).lineLimit(1).minimumScaleFactor(0.6)
                 RoundIconButton(icon: "plus", size: 30) { adjust(exercise, by: exercise.increment) }
@@ -270,6 +279,43 @@ struct RoutineDetailView: View {
                 store.routines[index].exercises.removeAll { $0.id == exercise.id }
                 store.routines[index].rehab.removeAll { $0.id == exercise.id }
             } label: { Label("Delete", systemImage: "trash") }
+        }
+    }
+
+    private func weightLabel(_ exercise: Exercise) -> String {
+        let weight = exercise.weight(at: store.gym)
+        if weight == 0 && [.total, .perHand].contains(exercise.kind) { return "Set kg" }
+        return exercise.kind.format(weight)
+    }
+
+    private func shuffle(_ exercise: Exercise) {
+        let wasOn = selected.contains(exercise.id)
+        guard let new = store.shuffle(exercise.id, in: routineID) else { return }
+        selected.remove(exercise.id)
+        if wasOn { selected.insert(new.id) }
+    }
+
+    private func libraryMenu(index: Int) -> some View {
+        Menu {
+            ForEach(MuscleGroup.allCases) { group in
+                Menu(group.title) {
+                    ForEach(ExerciseLibrary.exercises(in: group)) { template in
+                        Button(template.name) {
+                            if let new = store.addFromLibrary(template, to: routineID) { selected.insert(new.id) }
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Custom exercise") {
+                let new = Exercise(name: "New exercise", weight: 20)
+                store.routines[index].exercises.append(new)
+                selected.insert(new.id)
+                editing = EditTarget(id: new.id, isRehab: false)
+            }
+        } label: {
+            Label("Add exercise", systemImage: "plus").font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12)
         }
     }
 
@@ -337,7 +383,7 @@ struct ExerciseEditSheet: View {
                 Picker("Step", selection: exercise.increment) {
                     ForEach([0.5, 1, 1.25, 2, 2.5, 5], id: \.self) { Text("\(formatKg($0)) kg").tag($0) }
                 }
-            } header: { Text("Weight") }.listRowBackground(Theme.surface)
+            } header: { Text("Weight") }.listRowBackground(Color.clear.background(.ultraThinMaterial))
 
             Section {
                 Stepper("Sets: \(exercise.wrappedValue.sets)", value: exercise.sets, in: 1...10)
@@ -350,7 +396,7 @@ struct ExerciseEditSheet: View {
                 }
             } header: { Text("Sets and rest") } footer: {
                 Text("The app suggests a heavier weight when your last set reaches \(exercise.wrappedValue.increaseThreshold) reps.")
-            }.listRowBackground(Theme.surface)
+            }.listRowBackground(Color.clear.background(.ultraThinMaterial))
 
             Section {
                 TextField("Alternative, e.g. Seated cable row", text: exercise.altName)
@@ -362,9 +408,9 @@ struct ExerciseEditSheet: View {
                 }
             } header: { Text("When the machine is taken") } footer: {
                 Text("During your session, tap Swap to use the alternative.")
-            }.listRowBackground(Theme.surface)
+            }.listRowBackground(Color.clear.background(.ultraThinMaterial))
         }
-        .scrollContentBackground(.hidden).background(Theme.background)
+        .scrollContentBackground(.hidden).background(AmbientBackground())
     }
 
     private func weightField(_ title: String, value: Binding<Double>) -> some View {
@@ -375,5 +421,49 @@ struct ExerciseEditSheet: View {
                 .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90)
             Text("kg").foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Slide a row to the right past the threshold to shuffle it.
+struct SlideToShuffle<Content: View>: View {
+    var enabled: Bool
+    var onShuffle: () -> Void
+    @ViewBuilder var content: Content
+    @State private var offset: CGFloat = 0
+    @State private var armed = false
+    private let threshold: CGFloat = 90
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            HStack(spacing: 8) {
+                Image(systemName: "shuffle").font(.system(size: 18, weight: .bold))
+                Text(armed ? "Release to shuffle" : "Shuffle").font(.system(size: 13, weight: .bold, design: .rounded))
+            }
+            .foregroundStyle(armed ? Theme.accent : Color.secondary)
+            .padding(.leading, 16)
+            .opacity(Double(min(1, offset / threshold)))
+            content.offset(x: offset)
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 18)
+                .onChanged { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                    offset = max(0, min(170, value.translation.width))
+                    let nowArmed = offset > threshold
+                    if nowArmed != armed {
+                        armed = nowArmed
+                        if nowArmed { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+                    }
+                }
+                .onEnded { _ in
+                    if armed {
+                        onShuffle()
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
+                    armed = false
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { offset = 0 }
+                },
+            including: enabled ? .all : .subviews)
+        .accessibilityAction(named: "Shuffle") { if enabled { onShuffle() } }
     }
 }

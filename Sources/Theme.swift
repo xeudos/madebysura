@@ -13,8 +13,9 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// Interval 2 design: near-black canvas, one strong colour per phase,
-/// rounded heavy numerals and soft glass panels.
+/// Interval 3 design: liquid glass. Floating glass cards over soft colour glows,
+/// one strong colour per phase and rounded heavy numerals.
+/// On iOS 26 this uses the system Liquid Glass; earlier versions get a frosted fallback.
 enum Theme {
     private static func adaptive(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { traits in
@@ -46,6 +47,8 @@ enum Theme {
     static let blue = calm
     static let purple = recover
 
+    static let stretch = adaptive(light: 0xB0407F, dark: 0xFF8AC8)
+
     static func color(_ kind: PhaseKind) -> Color {
         switch kind {
         case .work: return work
@@ -53,6 +56,7 @@ enum Theme {
         case .recover: return recover
         case .prepare: return ready
         case .warmup, .cooldown: return calm
+        case .stretch: return stretch
         }
     }
     static func icon(_ kind: PhaseKind) -> String {
@@ -63,6 +67,7 @@ enum Theme {
         case .rest: return "wind"
         case .recover: return "arrow.triangle.2.circlepath"
         case .cooldown: return "moon"
+        case .stretch: return "figure.flexibility"
         }
     }
 
@@ -76,7 +81,6 @@ struct BigButton: View {
     var icon: String = "play.fill"
     var color: Color = Theme.accent
     var action: () -> Void
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
     var body: some View {
         Button(action: action) {
@@ -85,9 +89,26 @@ struct BigButton: View {
                 Text(title).font(.system(size: 17, weight: .bold, design: .rounded))
             }
             .frame(maxWidth: .infinity).padding(.vertical, 19)
-            .foregroundStyle(scheme == .dark ? Color.black.opacity(0.88) : .white)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .shadow(color: color.opacity(enabled ? 0.35 : 0), radius: 16, y: 6)
+            .foregroundStyle(.white)
+            .glassButton(color, radius: 26)
+            .shadow(color: color.opacity(enabled ? 0.35 : 0), radius: 18, y: 8)
+        }.buttonStyle(PressStyle())
+    }
+}
+
+/// A secondary glass button, e.g. Skip.
+struct GlassButton: View {
+    let title: String
+    let icon: String
+    var width: CGFloat? = 106
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 16, weight: .bold, design: .rounded)).foregroundStyle(.primary)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(width: width, height: 60).frame(maxWidth: width == nil ? .infinity : nil)
+                .glass(radius: 26)
         }.buttonStyle(PressStyle())
     }
 }
@@ -110,15 +131,86 @@ struct SmallLabel: View {
 }
 
 struct Panel: ViewModifier {
-    var radius: CGFloat = 24
-    func body(content: Content) -> some View {
-        content.background(Theme.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .stroke(Theme.border.opacity(0.7), lineWidth: 0.5))
-    }
+    var radius: CGFloat = 26
+    var tint: Color?
+    func body(content: Content) -> some View { content.glass(tint, radius: radius) }
 }
 extension View {
-    func panel(radius: CGFloat = 24) -> some View { modifier(Panel(radius: radius)) }
+    func panel(radius: CGFloat = 26, tint: Color? = nil) -> some View { modifier(Panel(radius: radius, tint: tint)) }
+
+    /// Liquid Glass on iOS 26, frosted glass before that.
+    @ViewBuilder func glass(_ tint: Color? = nil, radius: CGFloat = 26, interactive: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            let base: Glass = tint.map { Glass.regular.tint($0.opacity(0.22)) } ?? .regular
+            self.glassEffect(interactive ? base.interactive() : base, in: shape)
+        } else {
+            self.modifier(FrostedGlass(tint: tint, radius: radius))
+        }
+        #else
+        self.modifier(FrostedGlass(tint: tint, radius: radius))
+        #endif
+    }
+
+    /// A strongly tinted glass for primary buttons.
+    @ViewBuilder func glassButton(_ color: Color, radius: CGFloat = 26) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(Glass.regular.tint(color).interactive(), in: shape)
+        } else {
+            self.background(color.gradient, in: shape)
+                .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)],
+                                                     startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        }
+        #else
+        self.background(color.gradient, in: shape)
+            .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1))
+        #endif
+    }
+}
+
+/// The fallback look: material, a thin bright rim and a faint top highlight.
+struct FrostedGlass: ViewModifier {
+    var tint: Color?
+    var radius: CGFloat
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        content
+            .background {
+                ZStack {
+                    shape.fill(.ultraThinMaterial)
+                    if let tint { shape.fill(tint.opacity(0.12)) }
+                    shape.fill(LinearGradient(colors: [.white.opacity(0.10), .clear], startPoint: .top, endPoint: .center))
+                }
+            }
+            .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.04)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+    }
+}
+
+/// Soft colour glows behind the glass, so the glass has something to bend.
+struct AmbientBackground: View {
+    var primary: Color = Theme.accent
+    var secondary: Color = Theme.rest
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Theme.background
+                Circle().fill(primary.opacity(0.32)).frame(width: geo.size.width * 0.9)
+                    .blur(radius: 90).offset(x: -geo.size.width * 0.35, y: -geo.size.height * 0.32)
+                Circle().fill(secondary.opacity(0.22)).frame(width: geo.size.width * 0.8)
+                    .blur(radius: 100).offset(x: geo.size.width * 0.4, y: geo.size.height * 0.05)
+                Circle().fill(Theme.recover.opacity(0.16)).frame(width: geo.size.width * 0.7)
+                    .blur(radius: 110).offset(x: -geo.size.width * 0.2, y: geo.size.height * 0.42)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
 }
 
 /// A colour-tinted pill, e.g. "GET READY".
@@ -132,7 +224,7 @@ struct PhasePill: View {
             Text(title.uppercased()).font(.system(size: 12, weight: .heavy, design: .rounded)).tracking(1.8)
         }
         .foregroundStyle(color).padding(.horizontal, 15).padding(.vertical, 9)
-        .background(color.opacity(0.14), in: Capsule())
+        .glass(color, radius: 20)
     }
 }
 
@@ -158,13 +250,8 @@ struct ProgressRing<Content: View>: View {
 struct PhaseBackdrop: View {
     let color: Color
     var body: some View {
-        ZStack {
-            Theme.background
-            RadialGradient(colors: [color.opacity(0.28), color.opacity(0)], center: .top,
-                           startRadius: 10, endRadius: 520)
-        }
-        .animation(.easeInOut(duration: 0.5), value: color)
-        .ignoresSafeArea()
+        AmbientBackground(primary: color, secondary: color.opacity(0.7))
+            .animation(.easeInOut(duration: 0.6), value: color)
     }
 }
 
@@ -177,7 +264,8 @@ struct RoundIconButton: View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: size * 0.33, weight: .bold))
                 .foregroundStyle(tint)
-                .frame(width: size, height: size).background(Theme.elevated, in: Circle())
+                .frame(width: size, height: size)
+                .glass(radius: size / 2, interactive: true)
         }.buttonStyle(PressStyle())
     }
 }

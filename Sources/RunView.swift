@@ -1,0 +1,197 @@
+import SwiftUI
+
+/// The return-to-running plan: one "next run", pain-score check-ins and the full plan.
+struct RunView: View {
+    @EnvironmentObject private var store: WorkoutStore
+    @State private var showSession = false
+    @State private var morning = PainCheck()
+    @State private var verdict: RunVerdict?
+    @State private var choosing: RunStep?
+
+    private var step: RunStep { store.runStep }
+    private var currentIndex: Int { RunPlan.index(of: store.runStepID) ?? 0 }
+    private var sessionWorkout: Workout {
+        var workout = step.workout
+        if store.stretchFirst { workout.before.insert(TimerBlock.stretch, at: 0) }
+        return workout
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if let verdict { verdictBanner(verdict) }
+                    if let pending = store.pendingMorningRun { morningCard(pending) }
+                    nextRunCard
+                    rulesCard
+                    planList
+                }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                .frame(maxWidth: 620).frame(maxWidth: .infinity)
+            }
+            .background(AmbientBackground(primary: Theme.rest, secondary: Theme.accent))
+            .navigationTitle("Run")
+            .fullScreenCover(isPresented: $showSession) {
+                SessionScreen(workout: sessionWorkout, cue: store.cue, countdownSeconds: store.countdownSeconds,
+                              haptics: store.haptics, awake: store.keepAwake, runStepID: step.id)
+            }
+            .confirmationDialog(choosing.map { "Make \"\($0.title)\" your next run?" } ?? "",
+                                isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
+                                titleVisibility: .visible) {
+                Button("Set as next run") {
+                    if let choosing { store.runStepID = choosing.id }
+                    choosing = nil
+                }
+                Button("Cancel", role: .cancel) { choosing = nil }
+            }
+        }
+    }
+
+    // MARK: Cards
+
+    private var nextRunCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                SmallLabel(title: "Next run · phase \(step.phase) of 4")
+                Spacer()
+                Text("Step \(currentIndex + 1)/\(RunPlan.steps.count)")
+                    .font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(Theme.rest)
+                    .padding(.horizontal, 9).padding(.vertical, 5).glass(Theme.rest, radius: 12)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(RunPlan.phaseNames[step.phase - 1]).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+                Text(step.title).font(.system(size: 32, weight: .heavy, design: .rounded))
+                Text(step.detail).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.rest)
+            }
+            timelineBar(sessionWorkout)
+            HStack(spacing: 14) {
+                info("Total", minutesText(sessionWorkout.totalDuration))
+                info("Running", minutesText(step.workout.workDuration))
+                info("Incline", "0%")
+            }
+            Toggle(isOn: $store.stretchFirst) {
+                Label("Start with 10 min stretch", systemImage: "figure.flexibility").font(.system(size: 14, weight: .semibold))
+            }.tint(Theme.stretch)
+            BigButton(title: "Start run", icon: "figure.run", color: Theme.rest) { showSession = true }
+                .accessibilityIdentifier("run.start")
+        }
+        .padding(20).panel(radius: 30, tint: Theme.rest)
+    }
+
+    private func info(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            SmallLabel(title: label)
+            Text(value).font(Theme.numerals(17, weight: .bold)).monospacedDigit()
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The whole run as coloured segments, proportional to time.
+    private func timelineBar(_ workout: Workout) -> some View {
+        let phases = workout.phases
+        let total = Double(max(1, workout.totalDuration))
+        return GeometryReader { geo in
+            HStack(spacing: 2) {
+                ForEach(Array(phases.enumerated()), id: \.offset) { _, phase in
+                    Capsule().fill(Theme.color(phase.kind))
+                        .frame(width: max(2, geo.size.width * Double(phase.duration) / total - 2))
+                }
+            }
+        }
+        .frame(height: 10)
+        .accessibilityHidden(true)
+    }
+
+    private var rulesCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Stop running and walk when", systemImage: "exclamationmark.triangle.fill")
+                .font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Theme.ready)
+            Text("• It goes above 2/10\n• It gets clearly worse each interval\n• You start running differently")
+                .font(.system(size: 13)).foregroundStyle(.secondary)
+            Text("After the run you score it. Your morning score decides the next step: green moves on, orange repeats, red goes one step back.")
+                .font(.system(size: 12)).foregroundStyle(.tertiary)
+        }
+        .padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
+    }
+
+    private func morningCard(_ log: SessionLog) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Morning check", systemImage: "sunrise.fill")
+                .font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(Theme.ready)
+            Text("\(log.title) · \(log.date.formatted(.dateTime.weekday(.wide).hour().minute()))")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+            PainScorePicker(title: "On waking", value: $morning.onWaking)
+            PainScorePicker(title: "An hour later", value: $morning.hourLater)
+            BigButton(title: "Save morning scores", icon: "checkmark", color: Theme.ready) {
+                var pain = log.pain ?? PainCheck()
+                pain.onWaking = morning.onWaking
+                pain.hourLater = morning.hourLater
+                withAnimation(.snappy) { verdict = store.updatePain(pain, for: log.id) }
+                morning = PainCheck()
+            }
+            .disabled(morning.onWaking == nil).opacity(morning.onWaking == nil ? 0.45 : 1)
+        }
+        .padding(18).panel(radius: 28, tint: Theme.ready)
+    }
+
+    private func verdictBanner(_ verdict: RunVerdict) -> some View {
+        let color: Color = verdict == .green ? Theme.success : (verdict == .orange ? Theme.ready : Theme.accent)
+        return HStack(spacing: 12) {
+            Image(systemName: verdict == .green ? "arrow.up.circle.fill" : (verdict == .orange ? "arrow.clockwise.circle.fill" : "arrow.down.circle.fill"))
+                .font(.system(size: 26)).foregroundStyle(color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verdict.title).font(.system(size: 15, weight: .bold, design: .rounded))
+                Text("Next: \(step.title)").font(.system(size: 13)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button { withAnimation { self.verdict = nil } } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }
+                .buttonStyle(.plain)
+        }
+        .padding(16).panel(tint: color)
+    }
+
+    // MARK: Plan
+
+    private var planList: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SmallLabel(title: "The plan · tap a step to jump to it").padding(.leading, 4).padding(.top, 6)
+            ForEach(1...4, id: \.self) { phase in
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Phase \(phase) · \(RunPlan.phaseNames[phase - 1])")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(.secondary)
+                        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)
+                    ForEach(RunPlan.steps.filter { $0.phase == phase }) { item in
+                        stepRow(item)
+                    }
+                }
+                .padding(.bottom, 6)
+                .panel()
+            }
+            Text("Every run: 5 min walk at 5 km/h to warm up, 5 min at 4.5 km/h to cool down. Aim for 2–3 runs a week.")
+                .font(.system(size: 11)).foregroundStyle(.tertiary).padding(.horizontal, 4)
+        }
+    }
+
+    private func stepRow(_ item: RunStep) -> some View {
+        let index = RunPlan.index(of: item.id) ?? 0
+        let isCurrent = index == currentIndex
+        let done = index < currentIndex
+        return Button { if !isCurrent { choosing = item } } label: {
+            HStack(spacing: 12) {
+                Image(systemName: done ? "checkmark.circle.fill" : (isCurrent ? "play.circle.fill" : "circle"))
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(done ? Theme.success : (isCurrent ? Theme.rest : Color.secondary.opacity(0.5)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(.system(size: 15, weight: isCurrent ? .bold : .medium))
+                        .foregroundStyle(done ? .secondary : .primary)
+                    Text(item.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(minutesText(item.workout.totalDuration)).font(Theme.numerals(13, weight: .semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .background(isCurrent ? Theme.rest.opacity(0.12) : Color.clear)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}

@@ -6,7 +6,7 @@ struct IntervalApp: App {
     @ViewBuilder private var root: some View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--session-ui-test") {
-            SessionScreen(workout: Workout(name: "Sporten", getReady: 0, switchTime: 0, work: 60, rest: 30, rounds: 3),
+            SessionScreen(workout: Workout(name: "Sporten", loop: [TimerBlock(.work, 60), TimerBlock(.rest, 30)], rounds: 3),
                           cue: .off, countdownSeconds: 3, haptics: false, awake: false)
         } else { ContentView() }
         #else

@@ -8,11 +8,18 @@ struct GymSessionScreen: View {
     @State private var confirmEnd = false
     @State private var applied: Set<UUID> = []
     @State private var saved = false
+    @State private var stretching: Bool
+    private let cue: CueMode
+    private let countdownSeconds: Int
+    private let haptics: Bool
+    private let awake: Bool
 
     init(title: String, items: [PlannedExercise], gym: GymLocation, getReady: Int, transition: Int,
-         cue: CueMode, countdownSeconds: Int, haptics: Bool, awake: Bool) {
+         cue: CueMode, countdownSeconds: Int, haptics: Bool, awake: Bool, stretchFirst: Bool = false) {
         _session = StateObject(wrappedValue: GymSession(title: title, items: items, gym: gym, getReady: getReady,
             transition: transition, cue: cue, countdownSeconds: countdownSeconds, haptics: haptics, awake: awake))
+        _stretching = State(initialValue: stretchFirst)
+        self.cue = cue; self.countdownSeconds = countdownSeconds; self.haptics = haptics; self.awake = awake
     }
 
     private var color: Color {
@@ -25,6 +32,16 @@ struct GymSessionScreen: View {
     }
 
     var body: some View {
+        if stretching {
+            SessionScreen(workout: Workout(name: "Stretch before \(session.title)", loop: [TimerBlock.stretch], rounds: 1),
+                          cue: cue, countdownSeconds: countdownSeconds, haptics: haptics, awake: awake,
+                          onComplete: { withAnimation(.snappy) { stretching = false } })
+        } else {
+            gymBody
+        }
+    }
+
+    private var gymBody: some View {
         GeometryReader { geometry in
             let compact = geometry.size.height < 680
             ScrollView {
@@ -93,7 +110,7 @@ struct GymSessionScreen: View {
                 Text("\(session.doneSets)/\(session.totalSets) sets")
                     .font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10).padding(.vertical, 6).background(Theme.elevated, in: Capsule())
+                    .padding(.horizontal, 10).padding(.vertical, 6).glass(radius: 14)
             }
             RoundIconButton(icon: "xmark") {
                 if session.step == .done { close(save: true) } else { confirmEnd = true }
@@ -140,7 +157,7 @@ struct GymSessionScreen: View {
                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Theme.elevated, in: Capsule())
+                .glass(Theme.rest, radius: 16)
         }.buttonStyle(PressStyle())
     }
 
@@ -275,7 +292,7 @@ struct GymSessionScreen: View {
                                     } label: {
                                         Text("\(set.reps)").font(Theme.numerals(15, weight: .bold)).monospacedDigit()
                                             .frame(width: 42, height: 32)
-                                            .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                            .glass(radius: 10)
                                     }
                                 }
                             }
@@ -316,12 +333,8 @@ struct GymSessionScreen: View {
                 HStack(spacing: 12) {
                     BigButton(title: session.running ? "Pause" : "Resume",
                               icon: session.running ? "pause.fill" : "play.fill", color: color) { session.toggle() }
-                    Button { session.skip() } label: {
-                        Label("Skip", systemImage: "forward.end.fill")
-                            .font(.system(size: 16, weight: .bold, design: .rounded)).foregroundStyle(.primary)
-                            .frame(width: 106, height: 60)
-                            .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    }.buttonStyle(PressStyle()).accessibilityIdentifier("gym.skip")
+                    GlassButton(title: "Skip", icon: "forward.end.fill") { session.skip() }
+                        .accessibilityIdentifier("gym.skip")
                 }
             case .done:
                 BigButton(title: "Save to log", icon: "square.and.arrow.down", color: Theme.success) { close(save: true) }
@@ -329,7 +342,6 @@ struct GymSessionScreen: View {
         }
         .frame(maxWidth: 620).frame(maxWidth: .infinity)
         .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 12)
-        .background(.ultraThinMaterial)
     }
 
     private func close(save: Bool) {

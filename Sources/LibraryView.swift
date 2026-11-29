@@ -1,53 +1,30 @@
 import SwiftUI
 
+/// Saved timers. Tap one to load it into the builder.
 struct LibraryView: View {
     @EnvironmentObject private var store: WorkoutStore
+    @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     private var matching: [Workout] { store.presets.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) } }
-    @Binding var tab: Int
+
     var body: some View {
         NavigationStack {
             List {
                 if store.presets.isEmpty {
-                    ContentUnavailableView("No favorites yet", systemImage: "star",
-                        description: Text("Save a timer using the star on the Timer tab."))
+                    ContentUnavailableView("No saved timers", systemImage: "square.stack",
+                        description: Text("Build a timer and save it with the star."))
                         .listRowBackground(Color.clear)
                 }
                 ForEach(matching) { workout in
                     Button {
                         store.draft = workout
-                        tab = 1
-                    } label: {
-                        HStack(spacing: 15) {
-                            Image(systemName: workout.trackPain ? "figure.run" : "timer").font(.system(size: 22, weight: .medium))
-                                .foregroundStyle(Theme.accent).frame(width: 50, height: 54)
-                                .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            VStack(alignment: .leading, spacing: 7) {
-                                Text(workout.name).font(.system(size: 17, weight: .semibold))
-                                    .foregroundStyle(.primary).lineLimit(1)
-                                Text("\(workout.rounds) rounds · \(workout.sets) sets")
-                                    .font(.system(size: 12)).foregroundStyle(.secondary)
-                                HStack(spacing: 8) {
-                                    Text("\(clockText(workout.work)) work").foregroundStyle(Theme.work)
-                                    Text("\(clockText(workout.rest)) rest").foregroundStyle(Theme.rest)
-                                    Text("\(workout.switchTime)s switch").foregroundStyle(Theme.ready)
-                                }.font(.system(size: 10, weight: .medium))
-                            }
-                            Spacer(minLength: 8)
-                            VStack(alignment: .trailing, spacing: 8) {
-                                Text(clockText(workout.totalDuration))
-                                    .font(Theme.numerals(22, weight: .bold))
-                                    .monospacedDigit().foregroundStyle(.primary)
-                                Text(workout.countdownSeconds == 0 ? "Cue off" : "\(workout.countdownSeconds)s cue")
-                                    .font(.system(size: 10)).foregroundStyle(.secondary)
-                            }
-                        }.padding(16).panel()
-                    }
+                        dismiss()
+                    } label: { card(workout) }
+                    .buttonStyle(.plain)
                     .contextMenu {
                         Button { store.duplicateFavorite(workout) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
                         Button(role: .destructive) { store.presets.removeAll { $0.id == workout.id } } label: { Label("Delete", systemImage: "trash") }
                     }
-                    .buttonStyle(.plain)
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
                     .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
                 }
@@ -66,10 +43,33 @@ struct LibraryView: View {
                 }
             }
             .listStyle(.plain).scrollContentBackground(.hidden)
-            .background(Theme.background)
-            .navigationTitle("Favorites")
+            .background(AmbientBackground())
+            .navigationTitle("Saved timers").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, prompt: "Find a timer")
-            .toolbar { if !store.presets.isEmpty { EditButton().tint(Theme.accent) } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+    }
+
+    private func card(_ workout: Workout) -> some View {
+        HStack(spacing: 15) {
+            Image(systemName: workout.loop.contains { $0.kind == .stretch } ? "figure.flexibility" : "timer")
+                .font(.system(size: 22, weight: .medium))
+                .foregroundStyle(Theme.accent).frame(width: 50, height: 54)
+                .glass(Theme.accent, radius: 16)
+            VStack(alignment: .leading, spacing: 7) {
+                Text(workout.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary).lineLimit(1)
+                Text("\(workout.rounds) rounds · \(workout.before.count + workout.loop.count + workout.after.count) blocks")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    ForEach(workout.loop.prefix(8)) { block in
+                        Capsule().fill(Theme.color(block.kind.phase))
+                            .frame(width: max(8, min(40, CGFloat(block.duration) / 2)), height: 6)
+                    }
+                }
+            }
+            Spacer(minLength: 8)
+            Text(clockText(workout.totalDuration))
+                .font(Theme.numerals(20, weight: .bold)).monospacedDigit().foregroundStyle(.primary)
+        }.padding(16).panel()
     }
 }

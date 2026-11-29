@@ -54,19 +54,22 @@ struct Exercise: Codable, Identifiable, Equatable {
     var altName = ""
     var altWeight: Double = 0
     var altKind: WeightKind = .total
+    /// Used to shuffle within the same muscle group.
+    var group: MuscleGroup?
 
     init(id: UUID = UUID(), name: String, weight: Double, lbWeight: Double? = nil, kind: WeightKind = .total,
          sets: Int = 3, reps: Int = 10, rest: Int? = nil, increment: Double? = nil,
-         altName: String = "", altWeight: Double = 0, altKind: WeightKind = .total) {
+         altName: String = "", altWeight: Double = 0, altKind: WeightKind = .total, group: MuscleGroup? = nil) {
         self.id = id; self.name = name; self.weight = weight; self.lbWeight = lbWeight; self.kind = kind
         self.sets = sets; self.reps = reps
         self.rest = rest ?? Exercise.suggestedRest(reps: reps)
         self.increment = increment ?? (kind == .perHand ? 1 : 2.5)
         self.altName = altName; self.altWeight = altWeight; self.altKind = altKind
+        self.group = group ?? ExerciseLibrary.group(of: name)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, weight, lbWeight, kind, sets, reps, rest, increment, altName, altWeight, altKind
+        case id, name, weight, lbWeight, kind, sets, reps, rest, increment, altName, altWeight, altKind, group
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -82,6 +85,7 @@ struct Exercise: Codable, Identifiable, Equatable {
         altName = try c.decodeIfPresent(String.self, forKey: .altName) ?? ""
         altWeight = try c.decodeIfPresent(Double.self, forKey: .altWeight) ?? 0
         altKind = try c.decodeIfPresent(WeightKind.self, forKey: .altKind) ?? .total
+        group = try c.decodeIfPresent(MuscleGroup.self, forKey: .group) ?? ExerciseLibrary.group(of: name)
     }
 
     var hasAlternative: Bool { !altName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -204,6 +208,9 @@ struct SessionLog: Codable, Identifiable, Equatable {
     var duration: Int
     var exercises: [ExerciseLog] = []
     var pain: PainCheck?
+    /// Which step of the run plan this was, and whether its result already moved the plan.
+    var runStepID: String?
+    var progressed: Bool?
 
     var volume: Double {
         exercises.filter { !$0.isRehab && $0.kind != .assist }

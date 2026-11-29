@@ -1,13 +1,12 @@
 # Interval — Made by Sura
 
-Native SwiftUI interval timer and gym companion. Version 2.1.0:
+Native SwiftUI interval timer, gym companion and return-to-running plan. Version 3.0.0:
 
-- **Redesign**: near-black canvas, one colour per phase, progress ring, rounded heavy numerals.
-- **Get ready blocks**: Get ready (5 s) before the first work interval, and a separately adjustable Get ready block (5 s) after every work interval, before rest, recovery or cool down. Get ready blocks beep every second; the end of each rest keeps the countdown beeps, then work starts. Beeps are the default cue. Skip moves on instantly — the 3-second skip countdown is gone.
-- **Gym**: routines A (legs), B (push), C (pull) and Back day with your weights, rehab listed separately. Pick how many exercises you do; rest between sets follows each exercise (90 s for 8 reps, 75 s for 10, 60 s for 12+), with a longer rest between exercises and an estimated session time. Tap *Set done* after each set, adjust weight with +/− (saved for next time), swap to an alternative when a machine is taken, and log reps.
-- **Progression**: 12+ reps on the last set (or target + 2) suggests the next weight.
-- **Log**: sessions, progress chart per exercise, and pain scores (0–10) for the run sessions, including next-morning scores.
-- **Run sessions 2 and 3** as starter timers with warm-up, labels and cool down.
-- Lijnbaan weights where machines differ.
+- **Liquid glass design**: floating glass cards over soft colour glows, one colour per phase. Real Liquid Glass on iOS 26 (built with Xcode 26), frosted glass on earlier iOS.
+- **Block timer builder**: Before (once) → Loop × rounds → After (once). Default loop: Get ready 5 s → Work → Rest; the last rest is skipped. Drag to reorder, swipe to remove, tap to edit, long-press to move between sections. Get ready blocks beep every second; rest ends with countdown beeps. Beeps are the default cue; skip is instant.
+- **Stretch**: 10 × 1:00 stretches with 5 s to switch position, at the start of gym and run sessions (skippable in one tap), and as a block for any timer.
+- **Gym**: routines A, B, C and Back day with your weights and Lijnbaan weights; rehab listed separately. Pick how many exercises, rest follows reps, weight +/−, swap when a machine is taken, slide an exercise right to shuffle it within its muscle group, add from a library of ~60 exercises.
+- **Run**: the return-to-running plan in 4 phases (12 steps). One "next run" card; after each run you score it (0–10), and the morning score moves the plan: green → next step, orange → repeat, red → one step back.
+- **Log**: sessions, progress per exercise and pain scores.
 
-Audio mixes with music and supports screen locking. Build with XcodeGen using project.yml. GitHub Actions builds the unsigned arm64 IPA, runs unit/UI tests, and inspects the IPA with REA.
+Build with XcodeGen using project.yml. GitHub Actions builds the unsigned arm64 IPA, runs unit/UI tests, and inspects the IPA with REA.

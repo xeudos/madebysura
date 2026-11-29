@@ -38,15 +38,16 @@ final class FavoriteEditingTests: XCTestCase {
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             let store = WorkoutStore(defaults: defaults, storageFolder: folder)
             let original = store.presets[0]
-            XCTAssertTrue(store.presets.contains { $0.name == "Run session 2" })
+            XCTAssertTrue(store.presets.contains { $0.name == "Stretch · 10 min" })
+            XCTAssertFalse(store.presets.contains { $0.trackPain })
             store.draft = original
-            store.draft.work = 42
+            store.draft.rounds = 42
             store.updateFavorite()
             XCTAssertEqual(store.presets[0].id, original.id)
-            XCTAssertEqual(store.presets[0].work, 42)
+            XCTAssertEqual(store.presets[0].rounds, 42)
             store.duplicateFavorite(store.presets[0])
             XCTAssertNotEqual(store.presets.last?.id, original.id)
-            XCTAssertEqual(store.presets.last?.work, 42)
+            XCTAssertEqual(store.presets.last?.rounds, 42)
         }
     }
 }
@@ -54,7 +55,7 @@ final class FavoriteEditingTests: XCTestCase {
 final class InstantSkipTests: XCTestCase {
     func testSkipMovesOnImmediately() async throws {
         let session = await MainActor.run {
-            WorkoutSession(workout: Workout(getReady: 0, work: 30, rest: 10, rounds: 3),
+            WorkoutSession(workout: Workout(loop: [TimerBlock(.work, 30), TimerBlock(.rest, 10)], rounds: 3),
                 cue: .off, countdownSeconds: 3, haptics: false, awake: false)
         }
         await session.start()
@@ -123,6 +124,62 @@ final class GymSessionTests: XCTestCase {
             XCTAssertEqual(log?.exercises.first?.sets.map(\.weight), [102.5, 102.5])
             XCTAssertEqual(log?.exercises.first?.sets.map(\.reps), [12, 10])
             session.end()
+        }
+    }
+}
+
+final class StretchAndRunStoreTests: XCTestCase {
+    func testSkipStretchJumpsPastAllStretches() async throws {
+        var workout = Workout(loop: [TimerBlock(.work, 30)], rounds: 1)
+        workout.before = [TimerBlock.stretch]
+        let session = await MainActor.run {
+            WorkoutSession(workout: workout, cue: .off, countdownSeconds: 3, haptics: false, awake: false)
+        }
+        await session.start()
+        await MainActor.run {
+            XCTAssertTrue(session.inStretch)
+            session.requestSkip()
+            XCTAssertTrue(session.inStretch, "A normal skip only moves one stretch")
+            session.skipStretch()
+            XCTAssertFalse(session.inStretch)
+            XCTAssertEqual(session.phase?.kind, .work)
+            session.end()
+        }
+    }
+    func testMorningScoreMovesThePlanOnce() async throws {
+        let suite = "run.\(UUID().uuidString)"
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+        try await MainActor.run {
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            let store = WorkoutStore(defaults: defaults, storageFolder: folder)
+            XCTAssertEqual(store.runStepID, "p1-2")
+            let log = SessionLog(date: Date(), kind: .run, title: "Run", duration: 1500,
+                                 pain: PainCheck(lastInterval: 1, rightAfter: 1), runStepID: "p1-2")
+            store.add(log)
+            XCTAssertEqual(store.pendingMorningRun?.id, log.id)
+            let verdict = store.updatePain(PainCheck(lastInterval: 1, rightAfter: 1, onWaking: 0, hourLater: 0), for: log.id)
+            XCTAssertEqual(verdict, .green)
+            XCTAssertEqual(store.runStepID, "p1-3")
+            store.updatePain(PainCheck(lastInterval: 1, rightAfter: 1, onWaking: 0, hourLater: 0), for: log.id)
+            XCTAssertEqual(store.runStepID, "p1-3", "A run only moves the plan once")
+            XCTAssertNil(store.pendingMorningRun)
+        }
+    }
+    func testShuffleRemembersWeights() async throws {
+        let suite = "shuffle.\(UUID().uuidString)"
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+        try await MainActor.run {
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            let store = WorkoutStore(defaults: defaults, storageFolder: folder)
+            let routine = try XCTUnwrap(store.routines.first)
+            let press = try XCTUnwrap(routine.exercises.first)
+            let new = try XCTUnwrap(store.shuffle(press.id, in: routine.id))
+            XCTAssertEqual(new.group, .legs)
+            XCTAssertNotEqual(new.name, press.name)
+            XCTAssertEqual(store.remembered["leg press"]?.weight, 100)
+            XCTAssertEqual(store.routines.first?.exercises.count, 6)
         }
     }
 }

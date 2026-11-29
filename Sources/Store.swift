@@ -14,6 +14,12 @@ final class WorkoutStore: ObservableObject {
     @Published var gym: GymLocation { didSet { defaults.set(gym.rawValue, forKey: "gym.v1") } }
     /// Get ready countdown before every set in the gym.
     @Published var gymGetReady: Int { didSet { defaults.set(gymGetReady, forKey: "gymGetReady.v1") } }
+    /// Weights you set for exercises that were shuffled out, by lowercase name.
+    @Published var remembered: [String: Exercise] { didSet { save(remembered, key: "remembered.v1") } }
+    /// The current step of the run plan.
+    @Published var runStepID: String { didSet { defaults.set(runStepID, forKey: "runStep.v1") } }
+    /// Start gym and run sessions with the 10-minute stretch.
+    @Published var stretchFirst: Bool { didSet { defaults.set(stretchFirst, forKey: "stretchFirst.v1") } }
     @Published var storageError: String?
     var countdownSeconds: Int {
         get { draft.countdownSeconds }
@@ -36,14 +42,18 @@ final class WorkoutStore: ObservableObject {
         let loaded: Workout = load("draft.v1", fallback: Workout())
         draft = loaded.validationMessage == nil ? loaded : Workout()
         var savedPresets: [Workout] = load("presets.v1", fallback: Workout.presets)
-        // Version 2 adds the run sessions to existing favorites once.
-        if !defaults.bool(forKey: "runPresets.v2") {
-            let names = Set(savedPresets.map(\.name))
-            let runs = Workout.presets.filter { $0.trackPain && !names.contains($0.name) }
-            savedPresets.insert(contentsOf: runs, at: 0)
-            defaults.set(true, forKey: "runPresets.v2")
+        // Version 3 moves the run sessions to the Run tab and adds the stretch timer.
+        if !defaults.bool(forKey: "presets.v3") {
+            savedPresets.removeAll { $0.trackPain }
+            if !savedPresets.contains(where: { $0.name == "Stretch · 10 min" }) {
+                savedPresets.append(contentsOf: Workout.presets.filter { $0.name == "Stretch · 10 min" })
+            }
+            defaults.set(true, forKey: "presets.v3")
         }
         presets = savedPresets
+        remembered = load("remembered.v1", fallback: [String: Exercise]())
+        runStepID = defaults.string(forKey: "runStep.v1") ?? "p1-2"
+        stretchFirst = defaults.object(forKey: "stretchFirst.v1") == nil ? true : defaults.bool(forKey: "stretchFirst.v1")
         routines = load("routines.v1", fallback: Routine.starters)
         logs = load("logs.v1", fallback: [SessionLog]())
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance.v1") ?? "") ?? .dark
@@ -123,9 +133,47 @@ extension WorkoutStore {
 
     func add(_ log: SessionLog) { logs.insert(log, at: 0) }
 
-    func updatePain(_ pain: PainCheck, for logID: UUID) {
-        guard let index = logs.firstIndex(where: { $0.id == logID }) else { return }
+    /// Saves pain scores. Once the morning score is in, the run plan moves on (green),
+    /// stays (orange) or steps back (red) — once per run, and only for the current step.
+    @discardableResult
+    func updatePain(_ pain: PainCheck, for logID: UUID) -> RunVerdict? {
+        guard let index = logs.firstIndex(where: { $0.id == logID }) else { return nil }
         logs[index].pain = pain
+        guard let verdict = RunPlan.verdict(for: pain) else { return nil }
+        if logs[index].progressed != true, let stepID = logs[index].runStepID, stepID == runStepID,
+           let current = RunPlan.index(of: stepID) {
+            runStepID = RunPlan.steps[RunPlan.nextIndex(from: current, verdict: verdict)].id
+            logs[index].progressed = true
+        }
+        return verdict
+    }
+
+    var runStep: RunStep { RunPlan.index(of: runStepID).map { RunPlan.steps[$0] } ?? RunPlan.steps[0] }
+
+    /// The latest run that still needs its morning score.
+    var pendingMorningRun: SessionLog? {
+        logs.first { $0.kind == .run && $0.pain != nil && $0.pain?.onWaking == nil }
+    }
+
+    /// Slides an exercise out for another from the same muscle group.
+    @discardableResult
+    func shuffle(_ exerciseID: UUID, in routineID: UUID) -> Exercise? {
+        guard let r = routines.firstIndex(where: { $0.id == routineID }),
+              let i = routines[r].exercises.firstIndex(where: { $0.id == exerciseID }) else { return nil }
+        let old = routines[r].exercises[i]
+        let names = Set(routines[r].exercises.map(\.name))
+        guard let new = ExerciseLibrary.shuffle(old, excluding: names, remembered: remembered) else { return nil }
+        remembered[old.name.lowercased()] = old
+        routines[r].exercises[i] = new
+        return new
+    }
+
+    @discardableResult
+    func addFromLibrary(_ template: Exercise, to routineID: UUID) -> Exercise? {
+        guard let r = routines.firstIndex(where: { $0.id == routineID }) else { return nil }
+        let new = ExerciseLibrary.fresh(template, remembered: remembered)
+        routines[r].exercises.append(new)
+        return new
     }
 
     func restoreStarterRoutines() {

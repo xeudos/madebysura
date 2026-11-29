@@ -105,6 +105,20 @@ final class WorkoutSession: ObservableObject {
         lastCue = ""
         update()
     }
+    /// Jumps past the whole stretch block in one tap.
+    func skipStretch() {
+        guard !finished, !preparing, phase?.isStretch == true else { return }
+        if running { update() }
+        guard !finished else { return }
+        var end = snapshot.index
+        while phases.indices.contains(end) && phases[end].isStretch { end += 1 }
+        carried = Double(phases.prefix(end).reduce(0) { $0 + $1.duration })
+        accountedAt = carried
+        if running { beganAt = .now; guide.play(at: carried) }
+        lastCue = ""
+        update()
+    }
+    var inStretch: Bool { phase?.isStretch == true }
     func restartInterval() {
         guard !preparing, !finished else { return }
         if running { update() }

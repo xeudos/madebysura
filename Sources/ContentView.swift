@@ -6,14 +6,12 @@ struct ContentView: View {
     var body: some View {
         TabView(selection: $tab) {
             GymView().tabItem { Label("Gym", systemImage: "dumbbell") }.tag(0)
-            TimerHome().tabItem { Label("Timer", systemImage: "timer") }.tag(1)
-            LibraryView(tab: $tab).tabItem { Label("Favorites", systemImage: "star") }.tag(2)
+            RunView().tabItem { Label("Run", systemImage: "figure.run") }.tag(1)
+            TimerHome().tabItem { Label("Timer", systemImage: "timer") }.tag(2)
             LogView().tabItem { Label("Log", systemImage: "chart.line.uptrend.xyaxis") }.tag(3)
             SettingsView().tabItem { Label("Settings", systemImage: "slider.horizontal.3") }.tag(4)
         }
         .tint(Theme.accent)
-        .toolbarBackground(Theme.background, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
         .alert("Storage unavailable", isPresented: Binding(
             get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } }
         )) {
@@ -22,305 +20,305 @@ struct ContentView: View {
     }
 }
 
-private enum IntervalField: String, Identifiable {
-    case warmup, getReady, work, switchTime, rest, recovery, cooldown
+enum BlockSection: String, CaseIterable, Identifiable {
+    case before, loop, after
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .warmup: return "Warm up"
-        case .getReady: return "Get ready · start"
-        case .switchTime: return "Get ready · after work"
-        case .work: return "Work"
-        case .rest: return "Rest"
-        case .recovery: return "Between sets"
-        case .cooldown: return "Cool down"
+        case .before: return "Before · once"
+        case .loop: return "Loop"
+        case .after: return "After · once"
         }
     }
-    var kind: PhaseKind {
-        switch self {
-        case .warmup: return .warmup
-        case .getReady, .switchTime: return .prepare
-        case .work: return .work
-        case .rest: return .rest
-        case .recovery: return .recover
-        case .cooldown: return .cooldown
-        }
-    }
-    var color: Color { Theme.color(kind) }
-    var icon: String { Theme.icon(kind) }
-    var minimum: Int { self == .work ? 1 : 0 }
-    var maximum: Int { self == .getReady || self == .switchTime ? 30 : 3600 }
 }
 
+private struct BlockRef: Identifiable {
+    let id: UUID
+    let section: BlockSection
+}
+
+/// The timer builder: drag blocks to reorder, swipe to remove, tap to edit.
 struct TimerHome: View {
     @EnvironmentObject private var store: WorkoutStore
-    @State private var editing: IntervalField?
-    @State private var showExercises = false
+    @State private var editing: BlockRef?
     @State private var showSession = false
     @State private var showSaved = false
-    @State private var dragOrigin: Int?
+    @State private var savedNote = false
 
-    private func value(_ field: IntervalField) -> Binding<Int> {
-        Binding(get: {
-            switch field {
-            case .warmup: return store.draft.warmup
-            case .getReady: return store.draft.getReady
-            case .switchTime: return store.draft.switchTime
-            case .work: return store.draft.work
-            case .rest: return store.draft.rest
-            case .recovery: return store.draft.recovery
-            case .cooldown: return store.draft.cooldown
-            }
-        }, set: { newValue in
-            switch field {
-            case .warmup: store.draft.warmup = newValue
-            case .getReady: store.draft.getReady = newValue
-            case .switchTime: store.draft.switchTime = newValue
-            case .work: store.draft.work = newValue
-            case .rest: store.draft.rest = newValue
-            case .recovery: store.draft.recovery = newValue
-            case .cooldown: store.draft.cooldown = newValue
-            }
-        })
+    private func blocks(_ section: BlockSection) -> Binding<[TimerBlock]> {
+        switch section {
+        case .before: return $store.draft.before
+        case .loop: return $store.draft.loop
+        case .after: return $store.draft.after
+        }
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    summary
-                    VStack(alignment: .leading, spacing: 10) {
-                        SmallLabel(title: "Intervals").padding(.leading, 4)
-                        VStack(spacing: 0) {
-                            intervalRow(.warmup)
-                            rowDivider
-                            intervalRow(.getReady)
-                            rowDivider
-                            intervalRow(.work)
-                            rowDivider
-                            intervalRow(.switchTime)
-                            rowDivider
-                            intervalRow(.rest)
-                        }.panel()
-                        Text("Get ready blocks beep every second. The end of each rest beeps with your countdown warning, then work starts.")
-                            .font(.system(size: 11)).foregroundStyle(.secondary).padding(.leading, 4)
-                    }
-                    HStack(spacing: 12) {
-                        countCard("Rounds", value: $store.draft.rounds, range: 1...60)
-                        countCard("Sets", value: $store.draft.sets, range: 1...20)
-                    }
-                    VStack(spacing: 0) {
-                        if store.draft.sets > 1 {
-                            intervalRow(.recovery)
-                            rowDivider
+            List {
+                summary
+                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                ForEach(BlockSection.allCases) { section in
+                    Section {
+                        ForEach(blocks(section).wrappedValue) { block in
+                            row(block, section: section)
+                                .listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20))
+                                .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         }
-                        intervalRow(.cooldown)
-                    }.panel()
-
-                    HStack(spacing: 12) {
-                        Button { showExercises = true } label: {
-                            Label("Exercises & labels", systemImage: "list.bullet")
-                                .frame(maxWidth: .infinity).padding(.vertical, 14)
-                        }.accessibilityLabel("Name your exercises")
-                        Menu {
-                            ForEach(0...10, id: \.self) { seconds in
-                                Button(seconds == 0 ? "Warning off" : "\(seconds) second warning") {
-                                    store.countdownSeconds = seconds
-                                }
-                            }
-                        } label: {
-                            Label(store.countdownSeconds == 0 ? "Cue off" : "Cue · \(store.countdownSeconds)s",
-                                  systemImage: "speaker.wave.2")
-                                .frame(maxWidth: .infinity).padding(.vertical, 14)
-                        }.accessibilityLabel("Countdown warning, \(store.countdownSeconds) seconds")
+                        .onMove { from, to in blocks(section).wrappedValue.move(fromOffsets: from, toOffset: to) }
+                        .onDelete { offsets in blocks(section).wrappedValue.remove(atOffsets: offsets) }
+                        addMenu(section)
+                            .listRowInsets(EdgeInsets(top: 2, leading: 20, bottom: 10, trailing: 20))
+                            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                    } header: {
+                        sectionHeader(section)
                     }
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary).buttonStyle(.plain)
-                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 17))
-
-                    if let message = store.draft.validationMessage {
-                        Text(message).font(.footnote).foregroundStyle(Theme.red)
-                    }
-                    Text("Tap to edit. Drag a time for quick adjustments.")
-                        .font(.system(size: 11)).foregroundStyle(.tertiary)
                 }
-                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 18)
-                .frame(maxWidth: 600).frame(maxWidth: .infinity)
+                footer
+                    .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 20))
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
-            .background(Theme.background)
-            .navigationTitle("Interval")
-            .navigationBarTitleDisplayMode(.inline)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(AmbientBackground())
+            .navigationTitle("Timer")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showSaved = true } label: { Label("Saved", systemImage: "square.stack") }
+                        .accessibilityLabel("Saved timers")
+                }
+                ToolbarItem(placement: .topBarTrailing) { EditButton() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if store.presets.contains(where: { $0.id == store.draft.id }) {
+                            Button("Update this timer") { store.updateFavorite(); savedNote = true }
+                        }
+                        Button("Save as new timer") { store.savePreset(); savedNote = true }
+                        Button("Start from default") { store.draft = Workout() }
+                    } label: { Image(systemName: "star") }
+                        .accessibilityLabel("Save timer")
+                        .disabled(store.draft.validationMessage != nil)
+                }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                BigButton(title: "Start workout") { showSession = true }
+                BigButton(title: "Start · \(clockText(store.draft.totalDuration))") { showSession = true }
                     .disabled(store.draft.validationMessage != nil)
                     .opacity(store.draft.validationMessage == nil ? 1 : 0.45)
-                    .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 14)
+                    .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
                     .frame(maxWidth: 600).frame(maxWidth: .infinity)
-                    .background(Theme.background)
             }
-            .sheet(item: $editing) { field in
-                DurationEditor(title: field.title, value: value(field), minimum: field.minimum, maximum: field.maximum)
-                    .presentationDetents([.height(330)]).presentationBackground(Theme.surface)
+            .sheet(item: $editing) { ref in
+                BlockEditor(block: binding(ref)) .presentationDetents([.medium, .large])
             }
-            .sheet(isPresented: $showExercises) { ExerciseEditor() }
+            .sheet(isPresented: $showSaved) { LibraryView() }
             .fullScreenCover(isPresented: $showSession) {
                 SessionScreen(workout: store.draft, cue: store.cue, countdownSeconds: store.countdownSeconds,
                               haptics: store.haptics, awake: store.keepAwake)
             }
-            .alert("Favorite saved", isPresented: $showSaved) {
+            .alert("Timer saved", isPresented: $savedNote) {
                 Button("Done", role: .cancel) {}
-            } message: { Text("This timer and its countdown warning are saved in Favorites.") }
+            } message: { Text("Find it under Saved, top left.") }
         }
     }
 
+    private func binding(_ ref: BlockRef) -> Binding<TimerBlock> {
+        let list = blocks(ref.section)
+        return Binding(get: {
+            list.wrappedValue.first { $0.id == ref.id } ?? TimerBlock(.work)
+        }, set: { new in
+            if let index = list.wrappedValue.firstIndex(where: { $0.id == ref.id }) { list.wrappedValue[index] = new }
+        })
+    }
+
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 12) {
-                TextField("Workout name", text: $store.draft.name)
-                    .font(.system(size: 18, weight: .semibold))
-                    .accessibilityLabel("Workout name")
-                Menu {
-                    if store.presets.contains(where: { $0.id == store.draft.id }) {
-                        Button("Update this favorite") { store.updateFavorite(); showSaved = true }
-                    }
-                    Button("Save as new favorite") { store.savePreset(); showSaved = true }
-                } label: {
-                    Image(systemName: "star").font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(Theme.accent).frame(width: 38, height: 38)
-                        .background(Theme.accent.opacity(0.1), in: Circle())
-                }.buttonStyle(.plain).accessibilityLabel("Save favorite timer")
-                    .disabled(store.draft.validationMessage != nil)
-            }
+        VStack(alignment: .leading, spacing: 16) {
+            TextField("Timer name", text: $store.draft.name)
+                .font(.system(size: 19, weight: .bold, design: .rounded))
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     SmallLabel(title: "Total time")
                     Text(clockText(store.draft.totalDuration))
-                        .font(Theme.numerals(48, weight: .heavy))
-                        .tracking(-1.5).monospacedDigit()
+                        .font(Theme.numerals(46, weight: .heavy)).tracking(-1.5).monospacedDigit()
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: store.draft.totalDuration)
                 }
                 Spacer()
-                Text("\(store.draft.rounds * store.draft.sets) intervals")
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 11).padding(.vertical, 7)
-                    .background(Theme.elevated, in: Capsule()).padding(.bottom, 5)
-            }
-        }.padding(21).panel()
-    }
-
-    private var rowDivider: some View {
-        Rectangle().fill(Theme.border.opacity(0.6)).frame(height: 0.5).padding(.leading, 70)
-    }
-
-    private func intervalRow(_ field: IntervalField) -> some View {
-        let binding = value(field)
-        return Button { editing = field } label: {
-            HStack(spacing: 13) {
-                Image(systemName: field.icon).font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(field.color).frame(width: 38, height: 38)
-                    .background(field.color.opacity(0.11), in: RoundedRectangle(cornerRadius: 12))
-                Text(field.title).font(.system(size: 15, weight: .medium)).foregroundStyle(.primary)
-                Spacer(minLength: 10)
-                Text(clockText(binding.wrappedValue))
-                    .font(.system(size: 25, weight: .medium, design: .rounded))
-                    .monospacedDigit().foregroundStyle(field.color)
-                    .gesture(DragGesture(minimumDistance: 12)
-                        .onChanged { change in
-                            if dragOrigin == nil { dragOrigin = binding.wrappedValue }
-                            let unit = field.kind == .prepare ? 1 : 5
-                            let step = Int(change.translation.width / 8) * unit
-                            binding.wrappedValue = min(field.maximum, max(field.minimum, (dragOrigin ?? 0) + step))
-                        }.onEnded { _ in dragOrigin = nil })
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-            }.padding(.horizontal, 17).padding(.vertical, 13).contentShape(Rectangle())
-        }.buttonStyle(.plain)
-            .accessibilityLabel("\(field.title), \(binding.wrappedValue) seconds. Double tap to edit.")
-    }
-
-    private func countCard(_ title: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
-        VStack(alignment: .leading, spacing: 13) {
-            SmallLabel(title: title)
-            HStack {
-                Button { if value.wrappedValue > range.lowerBound { value.wrappedValue -= 1 } } label: {
-                    Image(systemName: "minus").font(.system(size: 12, weight: .semibold))
-                        .frame(width: 32, height: 32).background(Theme.elevated, in: Circle())
-                }.accessibilityLabel("Decrease \(title)")
-                Spacer(minLength: 4)
-                Text("\(value.wrappedValue)").font(.system(size: 29, weight: .medium, design: .rounded))
-                    .monospacedDigit()
-                Spacer(minLength: 4)
-                Button { if value.wrappedValue < range.upperBound { value.wrappedValue += 1 } } label: {
-                    Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
-                        .frame(width: 32, height: 32).background(Theme.elevated, in: Circle())
-                }.accessibilityLabel("Increase \(title)")
-            }.buttonStyle(.plain).foregroundStyle(.primary)
-        }.padding(17).frame(maxWidth: .infinity).panel()
-    }
-}
-
-private struct DurationEditor: View {
-    let title: String
-    @Binding var value: Int
-    let minimum: Int
-    var maximum = 3600
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        NavigationStack {
-            HStack(spacing: 0) {
-                if maximum > 60 {
-                    Picker("Minutes", selection: Binding(get: { value / 60 }, set: {
-                        value = min(maximum, max(minimum, $0 * 60 + value % 60))
-                    })) {
-                        ForEach(0...(maximum / 60), id: \.self) { Text("\($0) min").tag($0) }
+                VStack(alignment: .trailing, spacing: 8) {
+                    SmallLabel(title: "Rounds")
+                    HStack(spacing: 10) {
+                        RoundIconButton(icon: "minus", size: 34) { store.draft.rounds = max(1, store.draft.rounds - 1) }
+                            .accessibilityLabel("Fewer rounds")
+                        Text("\(store.draft.rounds)").font(Theme.numerals(26, weight: .heavy)).monospacedDigit()
+                            .frame(minWidth: 34)
+                        RoundIconButton(icon: "plus", size: 34) { store.draft.rounds = min(99, store.draft.rounds + 1) }
+                            .accessibilityLabel("More rounds")
                     }
                 }
-                Picker("Seconds", selection: Binding(get: { value % 60 }, set: {
-                    value = min(maximum, max(minimum, value / 60 * 60 + $0))
-                })) {
-                    ForEach(0...min(59, maximum), id: \.self) { Text("\($0) sec").tag($0) }
+            }
+            Text("The loop repeats every round. The last rest of the final round is skipped.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        .padding(20).panel()
+    }
+
+    private func sectionHeader(_ section: BlockSection) -> some View {
+        HStack {
+            Text(section == .loop ? "Loop × \(store.draft.rounds) rounds" : section.title)
+                .font(.system(size: 13, weight: .heavy, design: .rounded)).textCase(.uppercase).tracking(1)
+                .foregroundStyle(section == .loop ? Theme.accent : .secondary)
+            Spacer()
+            if section == .loop {
+                Text("Hold and drag to reorder").font(.system(size: 10, weight: .medium)).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 4).padding(.top, 6)
+    }
+
+    private func row(_ block: TimerBlock, section: BlockSection) -> some View {
+        let color = Theme.color(block.kind.phase)
+        return Button { editing = BlockRef(id: block.id, section: section) } label: {
+            HStack(spacing: 13) {
+                Image(systemName: Theme.icon(block.kind.phase)).font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(color).frame(width: 40, height: 40)
+                    .glass(color, radius: 14)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(block.label).font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary).lineLimit(1)
+                    if block.kind == .stretch {
+                        Text("\(block.count) × \(clockText(block.seconds)) · \(block.gap) s to switch")
+                            .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                    } else if !block.name.isEmpty {
+                        Text(block.kind.title).font(.system(size: 11, weight: .medium)).foregroundStyle(color)
+                    }
                 }
-            }.pickerStyle(.wheel).padding()
-                .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                Spacer(minLength: 8)
+                Text(clockText(block.duration)).font(Theme.numerals(22, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(color)
+                Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 11)
+            .panel(radius: 22)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            ForEach(BlockSection.allCases.filter { $0 != section }) { target in
+                Button { move(block, from: section, to: target) } label: {
+                    Label("Move to \(target == .loop ? "Loop" : target.title)", systemImage: "arrow.up.arrow.down")
+                }
+            }
+            Button { blocks(section).wrappedValue.append(TimerBlock(block.kind, block.seconds, name: block.name,
+                                                                     count: block.count, gap: block.gap)) } label: {
+                Label("Duplicate", systemImage: "plus.square.on.square")
+            }
+            Button(role: .destructive) { blocks(section).wrappedValue.removeAll { $0.id == block.id } } label: {
+                Label("Remove", systemImage: "trash")
+            }
+        }
+        .accessibilityLabel("\(block.label), \(block.duration) seconds")
+    }
+
+    private func move(_ block: TimerBlock, from: BlockSection, to: BlockSection) {
+        blocks(from).wrappedValue.removeAll { $0.id == block.id }
+        blocks(to).wrappedValue.append(block)
+    }
+
+    private func addMenu(_ section: BlockSection) -> some View {
+        Menu {
+            ForEach(BlockKind.allCases) { kind in
+                Button {
+                    let new = kind == .stretch ? TimerBlock.stretch : TimerBlock(kind)
+                    blocks(section).wrappedValue.append(new)
+                } label: { Label(kind.title, systemImage: Theme.icon(kind.phase)) }
+            }
+        } label: {
+            Label("Add block", systemImage: "plus")
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity).padding(.vertical, 10)
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 12) {
+            Menu {
+                ForEach(0...10, id: \.self) { seconds in
+                    Button(seconds == 0 ? "Beeps off" : "\(seconds) beeps before the end") {
+                        store.countdownSeconds = seconds
+                    }
+                }
+            } label: {
+                HStack {
+                    Image(systemName: "speaker.wave.2.fill")
+                    Text(store.countdownSeconds == 0 ? "No end beeps" : "\(store.countdownSeconds) beeps at the end of rest")
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 11))
+                }
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+                .padding(14).panel(radius: 18)
+            }
+            if let message = store.draft.validationMessage {
+                Text(message).font(.footnote).foregroundStyle(Theme.accent)
+            }
+            Text("Get ready blocks beep every second. Swipe a block left to remove it.")
+                .font(.system(size: 11)).foregroundStyle(.tertiary)
         }
     }
 }
 
-private struct ExerciseEditor: View {
-    @EnvironmentObject private var store: WorkoutStore
+struct BlockEditor: View {
+    @Binding var block: TimerBlock
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    ForEach(0..<store.draft.rounds, id: \.self) { index in
-                        TextField("Round \(index + 1)", text: Binding(get: {
-                            store.draft.exercises.indices.contains(index) ? store.draft.exercises[index] : ""
-                        }, set: { name in
-                            while store.draft.exercises.count <= index { store.draft.exercises.append("") }
-                            store.draft.exercises[index] = name
-                        }))
+                    Picker("Type", selection: $block.kind) {
+                        ForEach(BlockKind.allCases) { Label($0.title, systemImage: Theme.icon($0.phase)).tag($0) }
                     }
-                } header: { Text("Exercise names") } footer: {
-                    Text("Names repeat each set. Leave a name blank to use the work label.")
-                }.listRowBackground(Theme.surface)
+                    if block.kind != .stretch {
+                        TextField("Name (optional), e.g. Squats", text: $block.name)
+                    }
+                }
                 Section {
-                    TextField("Work label, e.g. Run · 8 km/h", text: $store.draft.workName)
-                    TextField("Rest label, e.g. Walk · 5 km/h", text: $store.draft.restName)
-                    TextField("Warm up label", text: $store.draft.warmupName)
-                    TextField("Cool down label", text: $store.draft.cooldownName)
-                } header: { Text("Labels") } footer: {
-                    Text("Shown on screen and spoken at the start of each interval.")
-                }.listRowBackground(Theme.surface)
-                Section {
-                    Toggle("Ask for pain score afterwards", isOn: $store.draft.trackPain)
-                } footer: {
-                    Text("Logs how the last interval and right after felt (0–10). Morning scores can be added in the Log tab.")
-                }.listRowBackground(Theme.surface)
+                    DurationWheel(value: $block.seconds, minimum: 1,
+                                  maximum: block.kind == .getReady ? 30 : 3600)
+                        .frame(height: 150)
+                } header: { Text(block.kind == .stretch ? "Each stretch" : "Length") }
+                if block.kind == .stretch {
+                    Section {
+                        Stepper("Stretches: \(block.count)", value: $block.count, in: 1...20)
+                        Stepper("Switch time: \(block.gap) s", value: $block.gap, in: 0...20)
+                    } footer: {
+                        Text(Stretches.names.prefix(block.count).joined(separator: " · "))
+                    }
+                }
             }
-            .scrollContentBackground(.hidden).background(Theme.background)
-            .navigationTitle("Exercises & labels").navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
+            .background(AmbientBackground())
+            .navigationTitle(block.label).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
+    }
+}
+
+struct DurationWheel: View {
+    @Binding var value: Int
+    var minimum = 0
+    var maximum = 3600
+    var body: some View {
+        HStack(spacing: 0) {
+            if maximum > 60 {
+                Picker("Minutes", selection: Binding(get: { value / 60 }, set: {
+                    value = min(maximum, max(minimum, $0 * 60 + value % 60))
+                })) {
+                    ForEach(0...(maximum / 60), id: \.self) { Text("\($0) min").tag($0) }
+                }
+            }
+            Picker("Seconds", selection: Binding(get: { value % 60 }, set: {
+                value = min(maximum, max(minimum, value / 60 * 60 + $0))
+            })) {
+                ForEach(0...min(59, maximum), id: \.self) { Text("\($0) sec").tag($0) }
+            }
+        }.pickerStyle(.wheel)
     }
 }

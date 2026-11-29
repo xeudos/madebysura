@@ -28,8 +28,8 @@ struct PainScorePicker: View {
                         Text("\(score)").font(Theme.numerals(13, weight: .bold)).monospacedDigit()
                             .frame(maxWidth: .infinity).frame(height: 32)
                             .foregroundStyle(value == score ? Color.black.opacity(0.85) : .primary)
-                            .background(value == score ? color(score) : Theme.elevated,
-                                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .background(value == score ? color(score) : Color.primary.opacity(0.08),
+                                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }.buttonStyle(.plain)
                         .accessibilityLabel("\(title) \(score) out of 10")
                 }
@@ -80,7 +80,7 @@ struct LogView: View {
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
             }
-            .background(Theme.background)
+            .background(AmbientBackground())
             .navigationTitle("Log")
             .sheet(item: $editingPain) { log in
                 PainEditor(log: log).presentationDetents([.medium, .large])
@@ -99,7 +99,7 @@ struct LogView: View {
                             .font(.system(size: 16, weight: .bold))
                             .foregroundStyle(log.kind == .run ? Theme.rest : Theme.accent)
                             .frame(width: 40, height: 40)
-                            .background((log.kind == .run ? Theme.rest : Theme.accent).opacity(0.13), in: Circle())
+                            .glass(log.kind == .run ? Theme.rest : Theme.accent, radius: 20)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(log.title).font(.system(size: 16, weight: .bold, design: .rounded))
                             Text(log.date, format: .dateTime.weekday(.wide).day().month().hour().minute())
@@ -154,7 +154,7 @@ struct LogView: View {
             Text(value.map { "\($0)" } ?? "–").font(Theme.numerals(16, weight: .heavy))
                 .foregroundStyle(value.map { $0 <= 2 ? Theme.success : ($0 == 3 ? Theme.ready : Theme.accent) } ?? .secondary)
         }.frame(maxWidth: .infinity).padding(.vertical, 8)
-            .background(Theme.elevated.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     // MARK: Progress
@@ -213,7 +213,7 @@ struct LogView: View {
         let scores: [(date: Date, worst: Int)] = runs.map { ($0.date, $0.pain?.worst ?? 0) }
         if runs.isEmpty {
             ContentUnavailableView("No run sessions yet", systemImage: "figure.run",
-                description: Text("Run session 2 and 3 ask for your scores when you finish.")).padding(.top, 30)
+                description: Text("Runs from the Run tab ask for your scores when you finish.")).padding(.top, 30)
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 SmallLabel(title: "Worst score per run")
@@ -254,7 +254,7 @@ private struct PainEditor: View {
                     PainScorePicker(title: "An hour later", value: $pain.hourLater)
                 }.padding(20)
             }
-            .background(Theme.background)
+            .background(AmbientBackground())
             .navigationTitle(log.title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

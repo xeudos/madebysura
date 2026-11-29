@@ -8,10 +8,17 @@ struct SessionScreen: View {
     @State private var confirmEnd = false
     @State private var pain = PainCheck()
     @State private var logged = false
+    @State private var completed = false
+    private let runStepID: String?
+    /// When set, the screen hands over instead of showing "Session complete" (e.g. stretch before the gym).
+    private let onComplete: (() -> Void)?
 
-    init(workout: Workout, cue: CueMode, countdownSeconds: Int, haptics: Bool, awake: Bool) {
+    init(workout: Workout, cue: CueMode, countdownSeconds: Int, haptics: Bool, awake: Bool,
+         runStepID: String? = nil, onComplete: (() -> Void)? = nil) {
         _session = StateObject(wrappedValue: WorkoutSession(workout: workout, cue: cue,
             countdownSeconds: countdownSeconds, haptics: haptics, awake: awake))
+        self.runStepID = runStepID
+        self.onComplete = onComplete
     }
     private var kind: PhaseKind { session.phase?.kind ?? .prepare }
     private var color: Color { session.finished ? Theme.success : Theme.color(kind) }
@@ -54,9 +61,10 @@ struct SessionScreen: View {
                         .padding(.vertical, 4)
 
                         HStack(spacing: 10) {
-                            metric("\(max(1, session.phase?.round ?? 1))/\(session.workout.rounds)", label: "Round")
-                            if session.workout.sets > 1 {
-                                metric("\(max(1, session.phase?.set ?? 1))/\(session.workout.sets)", label: "Set")
+                            if session.inStretch {
+                                metric("\(session.phases.prefix(session.snapshot.index + 1).filter { $0.kind == .stretch }.count)/\(session.phases.filter { $0.kind == .stretch }.count)", label: "Stretch")
+                            } else {
+                                metric("\(min(session.workout.rounds, max(1, session.phase?.round ?? 1)))/\(session.workout.rounds)", label: "Round")
                             }
                             metric(clockText(session.snapshot.totalRemaining), label: "Left")
                         }
@@ -90,6 +98,12 @@ struct SessionScreen: View {
         .interactiveDismissDisabled()
         .task { await session.start() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { session.refresh() } }
+        .onChange(of: session.finished) { _, finished in
+            guard finished, let onComplete, !completed else { return }
+            completed = true
+            session.end()
+            onComplete()
+        }
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("End workout", role: .destructive) { close() }
             Button("Keep going", role: .cancel) {}
@@ -141,22 +155,24 @@ struct SessionScreen: View {
                 BigButton(title: session.workout.trackPain ? "Save and close" : "Done", icon: "checkmark",
                           color: Theme.success) { close() }
             } else if !session.preparing {
-                Button { session.restartInterval() } label: {
-                    Label("Restart interval", systemImage: "arrow.counterclockwise")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).frame(minHeight: 32)
-                }.buttonStyle(.plain).accessibilityIdentifier("session.restart")
+                if session.inStretch {
+                    Button { session.skipStretch() } label: {
+                        Label(onComplete == nil ? "Skip stretch" : "Skip stretch, start workout", systemImage: "forward.fill")
+                            .font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Theme.stretch)
+                            .padding(.horizontal, 16).frame(minHeight: 38).glass(Theme.stretch, radius: 19)
+                    }.buttonStyle(PressStyle()).accessibilityIdentifier("session.skipStretch")
+                } else {
+                    Button { session.restartInterval() } label: {
+                        Label("Restart interval", systemImage: "arrow.counterclockwise")
+                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).frame(minHeight: 32)
+                    }.buttonStyle(.plain).accessibilityIdentifier("session.restart")
+                }
                 HStack(spacing: 12) {
                     BigButton(title: session.running ? "Pause" : "Resume",
                               icon: session.running ? "pause.fill" : "play.fill", color: color) {
                         session.toggle()
                     }.accessibilityIdentifier("session.primary")
-                    Button { session.requestSkip() } label: {
-                        Label("Skip", systemImage: "forward.end.fill")
-                            .font(.system(size: 16, weight: .bold, design: .rounded)).minimumScaleFactor(0.7).lineLimit(1)
-                            .foregroundStyle(.primary)
-                            .frame(width: 106, height: 60)
-                            .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    }.buttonStyle(PressStyle())
+                    GlassButton(title: "Skip", icon: "forward.end.fill") { session.requestSkip() }
                         .accessibilityLabel("Skip interval")
                         .accessibilityHint("Goes straight to the next interval.")
                         .accessibilityIdentifier("session.skip")
@@ -165,7 +181,6 @@ struct SessionScreen: View {
         }
         .frame(maxWidth: 620).frame(maxWidth: .infinity)
         .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 12)
-        .background(.ultraThinMaterial)
     }
     private func metric(_ value: String, label: String) -> some View {
         VStack(spacing: 6) {
@@ -177,7 +192,7 @@ struct SessionScreen: View {
         if session.finished && session.workout.trackPain && !logged {
             logged = true
             store.add(SessionLog(date: Date(), kind: .run, title: session.workout.name,
-                                 duration: Int(session.actualSeconds.rounded()), pain: pain))
+                                 duration: Int(session.actualSeconds.rounded()), pain: pain, runStepID: runStepID))
         }
         session.end()
         dismiss()

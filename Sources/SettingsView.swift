@@ -12,7 +12,7 @@ struct SettingsView: View {
                         }
                     }.pickerStyle(.segmented).padding(.vertical, 7)
                 } header: { Text("Appearance") }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Color.clear.background(.ultraThinMaterial))
 
                 Section {
                     Picker("Audio guidance", selection: $store.cue) {
@@ -22,7 +22,7 @@ struct SettingsView: View {
                     Text(store.cue == .off
                          ? "Silent mode. Keep the app open to see your cues."
                          : "Cues play with the screen locked and mix with your music. Calls pause the timer.")
-                }.listRowBackground(Theme.surface)
+                }.listRowBackground(Color.clear.background(.ultraThinMaterial))
 
                 Section {
                     Picker("Countdown warning", selection: $store.countdownSeconds) {
@@ -31,7 +31,7 @@ struct SettingsView: View {
                     }
                 } footer: {
                     Text("Beeps at the end of each rest, recovery and warm up. Each favorite remembers its own setting.")
-                }.listRowBackground(Theme.surface)
+                }.listRowBackground(Color.clear.background(.ultraThinMaterial))
 
                 Section {
                     Stepper(value: $store.gymGetReady, in: 0...30, step: 5) {
@@ -41,19 +41,20 @@ struct SettingsView: View {
                             Text(store.gymGetReady == 0 ? "Off" : "\(store.gymGetReady) s").foregroundStyle(.secondary)
                         }
                     }
+                    Toggle("Start gym and runs with a 10 min stretch", isOn: $store.stretchFirst)
                     Picker("Gym", selection: $store.gym) {
                         ForEach(GymLocation.allCases) { Text($0.rawValue).tag($0) }
                     }
                     Button("Restore starter routines") { store.restoreStarterRoutines() }
                 } header: { Text("Gym") } footer: {
                     Text("Lijnbaan uses its own weights where the machines differ. Skip always moves on straight away.")
-                }.listRowBackground(Theme.surface)
+                }.listRowBackground(Color.clear.background(.ultraThinMaterial))
                 Section {
                     Toggle("Haptic countdown", isOn: $store.haptics)
                     Toggle("Keep screen awake", isOn: $store.keepAwake)
                 } header: { Text("During your workout") } footer: {
                     Text("Haptics work while the app is open. You can still lock the screen manually.")
-                }.listRowBackground(Theme.surface)
+                }.listRowBackground(Color.clear.background(.ultraThinMaterial))
 
                 Section {
                     HStack(spacing: 13) {
@@ -62,14 +63,14 @@ struct SettingsView: View {
                             .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Interval").font(.system(size: 17, weight: .semibold))
-                            Text("Made by Sura · 2.1.0").font(.caption).foregroundStyle(.secondary)
+                            Text("Made by Sura · 3.0.0").font(.caption).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 6)
                 } footer: { Text("Your favorites, routines and log stay on this device. No account, ads, or subscriptions.") }
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Color.clear.background(.ultraThinMaterial))
             }
             .tint(Theme.accent)
-            .scrollContentBackground(.hidden).background(Theme.background)
+            .scrollContentBackground(.hidden).background(AmbientBackground())
             .navigationTitle("Settings")
         }
     }

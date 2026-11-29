@@ -1,184 +1,260 @@
 import Foundation
 
 enum PhaseKind: String, Codable {
-    case warmup, prepare, work, rest, recover, cooldown
+    case warmup, prepare, work, rest, recover, cooldown, stretch
     var title: String {
         switch self {
         case .warmup: return "Warm up"
         case .prepare: return "Get ready"
         case .work: return "Work"
         case .rest: return "Rest"
-        case .recover: return "Set recovery"
+        case .recover: return "Recovery"
         case .cooldown: return "Cool down"
+        case .stretch: return "Stretch"
         }
     }
 }
 
-/// An interval timer: Get ready → work → Get ready → rest (beeps at the end of the rest) → work …
-/// The Get ready block after work replaces the old end-of-work beeps and has its own length.
+/// One card in the timer builder.
+enum BlockKind: String, Codable, CaseIterable, Identifiable {
+    case getReady, work, rest, warmup, cooldown, stretch
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .getReady: return "Get ready"
+        case .work: return "Work"
+        case .rest: return "Rest"
+        case .warmup: return "Warm up"
+        case .cooldown: return "Cool down"
+        case .stretch: return "Stretch"
+        }
+    }
+    var phase: PhaseKind {
+        switch self {
+        case .getReady: return .prepare
+        case .work: return .work
+        case .rest: return .rest
+        case .warmup: return .warmup
+        case .cooldown: return .cooldown
+        case .stretch: return .stretch
+        }
+    }
+    var defaultSeconds: Int {
+        switch self {
+        case .getReady: return 5
+        case .work: return 30
+        case .rest: return 15
+        case .warmup, .cooldown: return 300
+        case .stretch: return 60
+        }
+    }
+}
+
+struct TimerBlock: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var kind: BlockKind
+    /// Length of the block. For a stretch block: the length of each stretch.
+    var seconds: Int
+    /// Optional label, e.g. "Squats" or "Run · 8 km/h".
+    var name = ""
+    /// Stretch only: how many stretches, and the switch time between them.
+    var count = 10
+    var gap = 5
+
+    init(id: UUID = UUID(), _ kind: BlockKind, _ seconds: Int? = nil, name: String = "", count: Int = 10, gap: Int = 5) {
+        self.id = id; self.kind = kind; self.seconds = seconds ?? kind.defaultSeconds
+        self.name = name; self.count = count; self.gap = gap
+    }
+
+    var label: String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? kind.title : trimmed
+    }
+    /// Total length of this block once expanded.
+    var duration: Int {
+        kind == .stretch ? max(1, count) * seconds + max(0, count - 1) * gap : seconds
+    }
+
+    static var stretch: TimerBlock { TimerBlock(.stretch, 60, count: 10, gap: 5) }
+}
+
+/// Ten one-minute stretches, gentle on the ankle (no standing calf stretches).
+enum Stretches {
+    static let names = [
+        "Hip flexors · left", "Hip flexors · right",
+        "Hamstrings · left", "Hamstrings · right",
+        "Glutes, figure 4 · left", "Glutes, figure 4 · right",
+        "Quads, lying on your side",
+        "Chest & front shoulders",
+        "Lats & side body",
+        "Upper back & neck"
+    ]
+    static func name(_ index: Int) -> String { names[index % names.count] }
+}
+
+/// A timer built from blocks: Before (once) → Loop × rounds → After (once).
+/// On the final round, rest or get-ready blocks at the end of the loop are skipped.
 struct Workout: Codable, Identifiable, Equatable {
     var id = UUID()
     var name = "My intervals"
-    var warmup = 0
-    /// Get ready before the first work interval.
-    var getReady = 5
-    /// Get ready block after each work interval, before rest, set recovery or cool down.
-    var switchTime = 5
-    var work = 30
-    var rest = 15
+    var before: [TimerBlock] = []
+    var loop: [TimerBlock] = [TimerBlock(.getReady, 5), TimerBlock(.work, 30), TimerBlock(.rest, 15)]
+    var after: [TimerBlock] = []
     var rounds = 8
-    var sets = 1
-    var recovery = 60
-    var cooldown = 30
-    var exercises: [String] = []
     var countdownSeconds = 3
-    /// Optional labels, e.g. "Run · 8 km/h" for work and "Walk · 5 km/h" for rest.
-    var workName = ""
-    var restName = ""
-    var warmupName = ""
-    var cooldownName = ""
-    /// Ask for a 0–10 pain score after the session (run rehab).
+    /// Ask for a 0–10 pain score afterwards (run rehab).
     var trackPain = false
 
-    init(id: UUID = UUID(), name: String = "My intervals", warmup: Int = 0, getReady: Int = 5,
-         switchTime: Int = 5, work: Int = 30, rest: Int = 15, rounds: Int = 8, sets: Int = 1, recovery: Int = 60,
-         cooldown: Int = 30, exercises: [String] = [], countdownSeconds: Int = 3,
-         workName: String = "", restName: String = "", warmupName: String = "",
-         cooldownName: String = "", trackPain: Bool = false) {
-        self.id = id; self.name = name; self.warmup = warmup; self.getReady = getReady; self.switchTime = switchTime
-        self.work = work; self.rest = rest; self.rounds = rounds; self.sets = sets
-        self.recovery = recovery; self.cooldown = cooldown; self.exercises = exercises
-        self.countdownSeconds = countdownSeconds; self.workName = workName; self.restName = restName
-        self.warmupName = warmupName; self.cooldownName = cooldownName; self.trackPain = trackPain
+    init(id: UUID = UUID(), name: String = "My intervals", before: [TimerBlock] = [],
+         loop: [TimerBlock] = [TimerBlock(.getReady, 5), TimerBlock(.work, 30), TimerBlock(.rest, 15)],
+         after: [TimerBlock] = [], rounds: Int = 8, countdownSeconds: Int = 3, trackPain: Bool = false) {
+        self.id = id; self.name = name; self.before = before; self.loop = loop; self.after = after
+        self.rounds = rounds; self.countdownSeconds = countdownSeconds; self.trackPain = trackPain
+    }
+
+    /// The classic shape: get ready, work, rest, looped.
+    static func simple(name: String = "My intervals", getReady: Int = 5, work: Int, rest: Int, rounds: Int,
+                       warmup: Int = 0, cooldown: Int = 0) -> Workout {
+        Workout(name: name,
+                before: warmup > 0 ? [TimerBlock(.warmup, warmup)] : [],
+                loop: [TimerBlock(.getReady, getReady), TimerBlock(.work, work), TimerBlock(.rest, rest)]
+                    .filter { $0.seconds > 0 || $0.kind == .work },
+                after: cooldown > 0 ? [TimerBlock(.cooldown, cooldown)] : [],
+                rounds: rounds)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, prepare, warmup, getReady, switchTime, work, rest, rounds, sets, recovery, cooldown,
-             exercises, countdownSeconds, workName, restName, warmupName, cooldownName, trackPain
+        case id, name, before, loop, after, rounds, countdownSeconds, trackPain
+        // Version 1 and 2 fields, read once for migration.
+        case prepare, warmup, getReady, switchTime, work, rest, sets, recovery, cooldown, exercises,
+             workName, restName, warmupName, cooldownName
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let fallback = Workout()
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? fallback.name
-        work = try c.decodeIfPresent(Int.self, forKey: .work) ?? fallback.work
-        rest = try c.decodeIfPresent(Int.self, forKey: .rest) ?? fallback.rest
-        rounds = try c.decodeIfPresent(Int.self, forKey: .rounds) ?? fallback.rounds
-        sets = try c.decodeIfPresent(Int.self, forKey: .sets) ?? fallback.sets
-        recovery = try c.decodeIfPresent(Int.self, forKey: .recovery) ?? fallback.recovery
-        cooldown = try c.decodeIfPresent(Int.self, forKey: .cooldown) ?? fallback.cooldown
-        exercises = try c.decodeIfPresent([String].self, forKey: .exercises) ?? []
-        countdownSeconds = try c.decodeIfPresent(Int.self, forKey: .countdownSeconds) ?? fallback.countdownSeconds
-        workName = try c.decodeIfPresent(String.self, forKey: .workName) ?? ""
-        restName = try c.decodeIfPresent(String.self, forKey: .restName) ?? ""
-        warmupName = try c.decodeIfPresent(String.self, forKey: .warmupName) ?? ""
-        cooldownName = try c.decodeIfPresent(String.self, forKey: .cooldownName) ?? ""
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "My intervals"
+        countdownSeconds = try c.decodeIfPresent(Int.self, forKey: .countdownSeconds) ?? 3
         trackPain = try c.decodeIfPresent(Bool.self, forKey: .trackPain) ?? false
-        if let ready = try c.decodeIfPresent(Int.self, forKey: .getReady) {
-            warmup = try c.decodeIfPresent(Int.self, forKey: .warmup) ?? 0
-            if let switchTime = try c.decodeIfPresent(Int.self, forKey: .switchTime) {
-                getReady = ready
-                self.switchTime = switchTime
-            } else {
-                // Saved by 2.0.0, which used 10 s everywhere: move to the new 5 s blocks.
-                getReady = ready == 10 ? 5 : ready
-                switchTime = 5
-            }
-        } else {
-            // Timers saved by 1.x had a single "prepare" phase at the start.
-            // Short ones become the new Get ready, long ones become a warm up.
-            let old = try c.decodeIfPresent(Int.self, forKey: .prepare) ?? 10
-            if old > 30 { warmup = old; getReady = 5 } else { warmup = 0; getReady = old == 0 ? 5 : old }
-            switchTime = 5
+        if let loop = try c.decodeIfPresent([TimerBlock].self, forKey: .loop) {
+            self.loop = loop
+            before = try c.decodeIfPresent([TimerBlock].self, forKey: .before) ?? []
+            after = try c.decodeIfPresent([TimerBlock].self, forKey: .after) ?? []
+            rounds = try c.decodeIfPresent(Int.self, forKey: .rounds) ?? 8
+            return
         }
+        // Migrate an older fixed-shape timer into blocks.
+        let work = try c.decodeIfPresent(Int.self, forKey: .work) ?? 30
+        let rest = try c.decodeIfPresent(Int.self, forKey: .rest) ?? 15
+        let oldRounds = max(1, try c.decodeIfPresent(Int.self, forKey: .rounds) ?? 8)
+        let sets = max(1, try c.decodeIfPresent(Int.self, forKey: .sets) ?? 1)
+        let recovery = try c.decodeIfPresent(Int.self, forKey: .recovery) ?? 0
+        let cooldown = try c.decodeIfPresent(Int.self, forKey: .cooldown) ?? 0
+        let exercises = (try c.decodeIfPresent([String].self, forKey: .exercises) ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let workName = try c.decodeIfPresent(String.self, forKey: .workName) ?? ""
+        let restName = try c.decodeIfPresent(String.self, forKey: .restName) ?? ""
+        let warmupName = try c.decodeIfPresent(String.self, forKey: .warmupName) ?? ""
+        let cooldownName = try c.decodeIfPresent(String.self, forKey: .cooldownName) ?? ""
+        var warmup = try c.decodeIfPresent(Int.self, forKey: .warmup) ?? 0
+        var ready = try c.decodeIfPresent(Int.self, forKey: .getReady) ?? 5
+        if let old = try c.decodeIfPresent(Int.self, forKey: .prepare) {
+            if old > 30 { warmup = old } else if old > 0 { ready = old }
+        }
+        if ready == 10 { ready = 5 }
+
+        if exercises.contains(where: { !$0.isEmpty }) {
+            // A circuit: each exercise once per loop, the loop repeats per set.
+            let names = Array(exercises.prefix(oldRounds))
+            loop = []
+            for (index, exercise) in names.enumerated() {
+                loop.append(TimerBlock(.getReady, ready))
+                loop.append(TimerBlock(.work, work, name: exercise.isEmpty ? workName : exercise))
+                if rest > 0 && index < names.count - 1 { loop.append(TimerBlock(.rest, rest, name: restName)) }
+            }
+            if recovery > 0 && sets > 1 { loop.append(TimerBlock(.rest, recovery, name: "Recovery")) }
+            rounds = sets
+        } else {
+            loop = [TimerBlock(.getReady, ready), TimerBlock(.work, work, name: workName)]
+            if rest > 0 { loop.append(TimerBlock(.rest, rest, name: restName)) }
+            rounds = oldRounds * sets
+        }
+        loop = loop.filter { $0.seconds > 0 }
+        before = warmup > 0 ? [TimerBlock(.warmup, warmup, name: warmupName)] : []
+        after = cooldown > 0 ? [TimerBlock(.cooldown, cooldown, name: cooldownName)] : []
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id); try c.encode(name, forKey: .name)
-        try c.encode(warmup, forKey: .warmup); try c.encode(getReady, forKey: .getReady)
-        try c.encode(switchTime, forKey: .switchTime)
-        try c.encode(work, forKey: .work); try c.encode(rest, forKey: .rest)
-        try c.encode(rounds, forKey: .rounds); try c.encode(sets, forKey: .sets)
-        try c.encode(recovery, forKey: .recovery); try c.encode(cooldown, forKey: .cooldown)
-        try c.encode(exercises, forKey: .exercises); try c.encode(countdownSeconds, forKey: .countdownSeconds)
-        try c.encode(workName, forKey: .workName); try c.encode(restName, forKey: .restName)
-        try c.encode(warmupName, forKey: .warmupName); try c.encode(cooldownName, forKey: .cooldownName)
+        try c.encode(before, forKey: .before); try c.encode(loop, forKey: .loop); try c.encode(after, forKey: .after)
+        try c.encode(rounds, forKey: .rounds); try c.encode(countdownSeconds, forKey: .countdownSeconds)
         try c.encode(trackPain, forKey: .trackPain)
     }
 
     var validationMessage: String? {
-        guard (1...3600).contains(work) else { return "Work must be between 1 second and 60 minutes." }
-        guard [warmup, rest, recovery, cooldown].allSatisfy({ (0...3600).contains($0) }) else {
-            return "Each interval must be between 0 and 60 minutes."
+        guard loop.contains(where: { $0.kind != .getReady && $0.seconds > 0 }) else {
+            return "Add at least one Work or Rest block to the loop."
         }
-        guard (0...30).contains(getReady), (0...30).contains(switchTime) else {
-            return "Get ready must be between 0 and 30 seconds."
-        }
-        guard (1...60).contains(rounds), (1...20).contains(sets) else {
-            return "Choose 1–60 rounds and 1–20 sets."
-        }
+        let all = before + loop + after
+        guard all.allSatisfy({ (0...3600).contains($0.seconds) }) else { return "Each block must be under 60 minutes." }
+        guard (1...99).contains(rounds) else { return "Choose 1–99 rounds." }
         guard (0...10).contains(countdownSeconds) else { return "Countdown warning must be between 0 and 10 seconds." }
         guard totalDuration <= 10800 else { return "Keep the total workout under 3 hours." }
         return nil
     }
     var totalDuration: Int { phases.reduce(0) { $0 + $1.duration } }
-    var workDuration: Int { sets * rounds * work }
-
-    private func label(_ custom: String, _ kind: PhaseKind) -> String {
-        let trimmed = custom.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? kind.title : trimmed
-    }
+    var workDuration: Int { phases.filter { $0.kind == .work }.reduce(0) { $0 + $1.duration } }
 
     var phases: [WorkoutPhase] {
         var result: [WorkoutPhase] = []
-        func append(_ kind: PhaseKind, _ seconds: Int, _ round: Int, _ set: Int, _ name: String) {
-            if seconds > 0 {
-                result.append(WorkoutPhase(kind: kind, duration: seconds, round: round, set: set, name: name))
-            }
-        }
-        append(.warmup, warmup, 0, 0, label(warmupName, .warmup))
-        /// The Get ready block after work, only when something actually follows.
-        func switchBlock(_ round: Int, _ set: Int, next: String, nextSeconds: Int) {
-            if nextSeconds > 0 { append(.prepare, switchTime, round, set, "Up next: \(next)") }
-        }
-        for set in 1...max(1, sets) {
-            for round in 1...max(1, rounds) {
-                let custom = exercises.indices.contains(round - 1)
-                    ? exercises[round - 1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
-                let name = custom.isEmpty ? label(workName, .work) : custom
-                if set == 1 && round == 1 { append(.prepare, getReady, round, set, "Up next: \(name)") }
-                append(.work, work, round, set, name)
-                if round < rounds {
-                    let restLabel = label(restName, .rest)
-                    switchBlock(round, set, next: restLabel, nextSeconds: rest)
-                    append(.rest, rest, round, set, restLabel)
+        func add(_ blocks: [TimerBlock], round: Int, following: [TimerBlock]) {
+            for (index, block) in blocks.enumerated() where block.seconds > 0 {
+                if block.kind == .stretch {
+                    for n in 0..<max(1, block.count) {
+                        if n > 0 && block.gap > 0 {
+                            result.append(WorkoutPhase(kind: .prepare, duration: block.gap, round: round, set: 0,
+                                                       name: "Switch: \(Stretches.name(n))", isStretch: true))
+                        }
+                        result.append(WorkoutPhase(kind: .stretch, duration: block.seconds, round: round, set: 0,
+                                                   name: Stretches.name(n), isStretch: true))
+                    }
+                    continue
                 }
-            }
-            if set < sets {
-                switchBlock(rounds, set, next: PhaseKind.recover.title, nextSeconds: recovery)
-                append(.recover, recovery, rounds, set, PhaseKind.recover.title)
+                var name = block.label
+                if block.kind == .getReady {
+                    let upcoming = Array(blocks.dropFirst(index + 1)) + following
+                    let next = upcoming.first { $0.kind != .getReady && $0.seconds > 0 }
+                    name = next.map { "Up next: \($0.kind == .stretch ? "Stretch" : $0.label)" } ?? "Get ready"
+                }
+                result.append(WorkoutPhase(kind: block.kind.phase, duration: block.seconds, round: round, set: 0, name: name))
             }
         }
-        let cooldownLabel = label(cooldownName, .cooldown)
-        switchBlock(rounds, sets, next: cooldownLabel, nextSeconds: cooldown)
-        append(.cooldown, cooldown, rounds, sets, cooldownLabel)
+        let total = max(1, rounds)
+        add(before, round: 0, following: loop)
+        for round in 1...total {
+            var blocks = loop
+            if round == total {
+                // No trailing rest or get ready on the final round.
+                while let last = blocks.last, last.kind == .rest || last.kind == .getReady { blocks.removeLast() }
+            }
+            add(blocks, round: round, following: round == total ? after : loop)
+        }
+        add(after, round: total, following: [])
         return result
     }
 
     static var presets: [Workout] {
         [
-            Workout(name: "Run session 2", warmup: 300, getReady: 5, work: 60, rest: 120, rounds: 5, sets: 1,
-                    recovery: 0, cooldown: 300, workName: "Run · 8 km/h", restName: "Walk · 5 km/h",
-                    warmupName: "Walk · 5 km/h", cooldownName: "Walk · 4.5 km/h", trackPain: true),
-            Workout(name: "Run session 3", warmup: 300, getReady: 5, work: 90, rest: 120, rounds: 5, sets: 1,
-                    recovery: 0, cooldown: 300, workName: "Run · 8 km/h", restName: "Walk · 5 km/h",
-                    warmupName: "Walk · 5 km/h", cooldownName: "Walk · 4.5 km/h", trackPain: true),
-            Workout(name: "Tabata", getReady: 5, work: 20, rest: 10, rounds: 8, sets: 1, recovery: 60, cooldown: 30),
-            Workout(name: "Classic HIIT", getReady: 5, work: 40, rest: 20, rounds: 10, sets: 1, recovery: 60, cooldown: 30),
-            Workout(name: "Strength circuit", getReady: 5, work: 45, rest: 20, rounds: 4, sets: 3, recovery: 90, cooldown: 60,
-                    exercises: ["Squats", "Push-ups", "Lunges", "Plank"])
+            Workout.simple(name: "Tabata", work: 20, rest: 10, rounds: 8),
+            Workout.simple(name: "Classic HIIT", work: 40, rest: 20, rounds: 10, cooldown: 30),
+            Workout(name: "Strength circuit", loop: [
+                TimerBlock(.getReady, 5), TimerBlock(.work, 45, name: "Squats"), TimerBlock(.rest, 20),
+                TimerBlock(.getReady, 5), TimerBlock(.work, 45, name: "Push-ups"), TimerBlock(.rest, 20),
+                TimerBlock(.getReady, 5), TimerBlock(.work, 45, name: "Lunges"), TimerBlock(.rest, 20),
+                TimerBlock(.getReady, 5), TimerBlock(.work, 45, name: "Plank"), TimerBlock(.rest, 90, name: "Recovery")
+            ], after: [TimerBlock(.cooldown, 60)], rounds: 3),
+            Workout(name: "Stretch · 10 min", loop: [TimerBlock.stretch], rounds: 1)
         ]
     }
 }
@@ -189,6 +265,7 @@ struct WorkoutPhase: Equatable {
     let round: Int
     let set: Int
     let name: String
+    var isStretch = false
 }
 
 struct TimelineSnapshot: Equatable {
