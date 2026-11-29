@@ -178,8 +178,9 @@ final class StretchAndRunStoreTests: XCTestCase {
             let new = try XCTUnwrap(store.shuffle(press.id, in: routine.id))
             XCTAssertEqual(new.group, .legs)
             XCTAssertNotEqual(new.name, press.name)
-            XCTAssertEqual(store.remembered["leg press"]?.weight, 100)
-            XCTAssertEqual(store.routines.first?.exercises.count, 6)
+            XCTAssertEqual(store.remembered["leg extension"]?.weight, 65)
+            XCTAssertEqual(store.routines.first?.exercises.count, 5)
+            XCTAssertNotEqual(new.name, "Leg press")
         }
     }
 }

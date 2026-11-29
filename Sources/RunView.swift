@@ -85,19 +85,31 @@ struct RunView: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The whole run as coloured segments, proportional to time.
+    /// The whole run as coloured segments, proportional to time. The stretch is one segment.
     private func timelineBar(_ workout: Workout) -> some View {
-        let phases = workout.phases
-        let total = Double(max(1, workout.totalDuration))
-        return GeometryReader { geo in
-            HStack(spacing: 2) {
-                ForEach(Array(phases.enumerated()), id: \.offset) { _, phase in
-                    Capsule().fill(Theme.color(phase.kind))
-                        .frame(width: max(2, geo.size.width * Double(phase.duration) / total - 2))
-                }
+        var segments: [(kind: PhaseKind, seconds: Int)] = []
+        for phase in workout.phases {
+            let kind: PhaseKind = phase.isStretch ? .stretch : phase.kind
+            if phase.isStretch, let last = segments.last, last.kind == .stretch {
+                segments[segments.count - 1].seconds += phase.duration
+            } else {
+                segments.append((kind, phase.duration))
             }
         }
+        let total = Double(max(1, segments.reduce(0) { $0 + $1.seconds }))
+        let spacing: CGFloat = 2
+        return GeometryReader { geo in
+            let usable = max(0, geo.size.width - spacing * CGFloat(max(0, segments.count - 1)))
+            HStack(spacing: spacing) {
+                ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                    Capsule().fill(Theme.color(segment.kind))
+                        .frame(width: usable * CGFloat(Double(segment.seconds) / total))
+                }
+            }
+            .frame(width: geo.size.width, alignment: .leading)
+        }
         .frame(height: 10)
+        .clipShape(Capsule())
         .accessibilityHidden(true)
     }
 

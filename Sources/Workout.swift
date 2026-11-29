@@ -321,6 +321,8 @@ enum CountdownSchedule {
     static func lead(for phases: [WorkoutPhase], index: Int, warning: Int) -> Int {
         guard phases.indices.contains(index) else { return 0 }
         let phase = phases[index]
+        // Stretching stays quiet: one tone when a stretch starts, no countdown.
+        if phase.isStretch { return 0 }
         if phase.kind == .prepare { return min(10, phase.duration) }
         let next = phases.indices.contains(index + 1) ? phases[index + 1] : nil
         if phase.kind == .work, next?.kind == .prepare { return 0 }

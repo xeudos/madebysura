@@ -54,7 +54,12 @@ final class WorkoutStore: ObservableObject {
         remembered = load("remembered.v1", fallback: [String: Exercise]())
         runStepID = defaults.string(forKey: "runStep.v1") ?? "p1-2"
         stretchFirst = defaults.object(forKey: "stretchFirst.v1") == nil ? true : defaults.bool(forKey: "stretchFirst.v1")
-        routines = load("routines.v1", fallback: Routine.starters)
+        var savedRoutines: [Routine] = load("routines.v1", fallback: Routine.starters)
+        if !defaults.bool(forKey: "ankleRehab.v31") {
+            savedRoutines = Routine.migrateToAnkleRehab(savedRoutines)
+            defaults.set(true, forKey: "ankleRehab.v31")
+        }
+        routines = savedRoutines
         logs = load("logs.v1", fallback: [SessionLog]())
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance.v1") ?? "") ?? .dark
         if !defaults.bool(forKey: "beepsDefault.v2") {

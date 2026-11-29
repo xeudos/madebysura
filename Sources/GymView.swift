@@ -82,6 +82,8 @@ struct RoutineDetailView: View {
     @State private var didLoad = false
     @State private var editing: EditTarget?
     @State private var showSession = false
+    /// Last time a row was slid sideways; taps right after a slide are ignored.
+    @State private var lastSlide = Date.distantPast
 
     private struct EditTarget: Identifiable {
         let id: UUID
@@ -131,7 +133,7 @@ struct RoutineDetailView: View {
                 }.padding(.horizontal, 4)
                 VStack(spacing: 10) {
                     ForEach(routine.exercises) { exercise in
-                        SlideToShuffle(enabled: exercise.group != nil) {
+                        SlideToShuffle(enabled: exercise.group != nil, lastSlide: $lastSlide) {
                             shuffle(exercise)
                         } content: {
                             row(exercise, isRehab: false)
@@ -248,7 +250,10 @@ struct RoutineDetailView: View {
                     .foregroundStyle(on ? AnyShapeStyle(tint) : AnyShapeStyle(.tertiary))
             }.buttonStyle(.plain).accessibilityLabel(on ? "Remove \(exercise.name)" : "Add \(exercise.name)")
 
-            Button { editing = EditTarget(id: exercise.id, isRehab: isRehab) } label: {
+            Button {
+                guard Date().timeIntervalSince(lastSlide) > 0.6 else { return }
+                editing = EditTarget(id: exercise.id, isRehab: isRehab)
+            } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(exercise.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
                         .lineLimit(1)
@@ -290,6 +295,8 @@ struct RoutineDetailView: View {
 
     private func shuffle(_ exercise: Exercise) {
         let wasOn = selected.contains(exercise.id)
+        lastSlide = Date()
+        editing = nil
         guard let new = store.shuffle(exercise.id, in: routineID) else { return }
         selected.remove(exercise.id)
         if wasOn { selected.insert(new.id) }
@@ -356,7 +363,8 @@ struct ExerciseEditSheet: View {
                 if let binding {
                     form(binding)
                 } else {
-                    ContentUnavailableView("Exercise removed", systemImage: "dumbbell")
+                    // The exercise was shuffled or deleted: just close.
+                    Color.clear.onAppear { dismiss() }
                 }
             }
             .navigationTitle("Exercise").navigationBarTitleDisplayMode(.inline)
@@ -427,6 +435,7 @@ struct ExerciseEditSheet: View {
 /// Slide a row to the right past the threshold to shuffle it.
 struct SlideToShuffle<Content: View>: View {
     var enabled: Bool
+    @Binding var lastSlide: Date
     var onShuffle: () -> Void
     @ViewBuilder var content: Content
     @State private var offset: CGFloat = 0
@@ -448,6 +457,7 @@ struct SlideToShuffle<Content: View>: View {
             DragGesture(minimumDistance: 18)
                 .onChanged { value in
                     guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                    lastSlide = Date()
                     offset = max(0, min(170, value.translation.width))
                     let nowArmed = offset > threshold
                     if nowArmed != armed {
@@ -456,6 +466,7 @@ struct SlideToShuffle<Content: View>: View {
                     }
                 }
                 .onEnded { _ in
+                    if offset > 0 { lastSlide = Date() }
                     if armed {
                         onShuffle()
                         UINotificationFeedbackGenerator().notificationOccurred(.success)

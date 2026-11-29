@@ -96,6 +96,9 @@ enum ExerciseLibrary {
 
     static func group(of name: String) -> MuscleGroup? { groups[name.lowercased()] }
 
+    /// Not possible yet because of the ankle/tendon: never picked by shuffle.
+    static let notYet: Set<String> = ["leg press", "hack squat machine", "smith machine squat", "goblet squat"]
+
     static func exercises(in group: MuscleGroup) -> [Exercise] { all.filter { $0.group == group } }
 
     /// A different exercise from the same muscle group, not already in the routine.
@@ -105,7 +108,9 @@ enum ExerciseLibrary {
                         pick: (Int) -> Int = { Int.random(in: 0..<$0) }) -> Exercise? {
         guard let group = exercise.group else { return nil }
         let taken = Set(names.map { $0.lowercased() }).union([exercise.name.lowercased()])
-        let options = exercises(in: group).filter { !taken.contains($0.name.lowercased()) }
+        let options = exercises(in: group).filter {
+            !taken.contains($0.name.lowercased()) && !notYet.contains($0.name.lowercased())
+        }
         guard !options.isEmpty else { return nil }
         let template = options[max(0, min(options.count - 1, pick(options.count)))]
         return fresh(template, remembered: remembered)

@@ -26,7 +26,8 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(TimerBlock.stretch.duration, 645)
         XCTAssertEqual(w.phases[0].name, "Hip flexors · left")
         XCTAssertEqual(w.phases[1].name, "Switch: Hip flexors · right")
-        XCTAssertEqual(CountdownSchedule.lead(for: w.phases, index: 1, warning: 3), 5)
+        XCTAssertEqual(CountdownSchedule.lead(for: w.phases, index: 1, warning: 3), 0, "No beeps while switching")
+        XCTAssertEqual(CountdownSchedule.lead(for: w.phases, index: 0, warning: 3), 0, "No beeps at the end of a stretch")
     }
     func testBeepsPerPhase() {
         let w = Workout(loop: [TimerBlock(.getReady, 5), TimerBlock(.work, 30), TimerBlock(.getReady, 5), TimerBlock(.rest, 20)],
@@ -118,14 +119,18 @@ final class TrainingModelTests: XCTestCase {
     func testStarterRoutinesMatchThePlan() throws {
         let routines = Routine.starters
         XCTAssertEqual(routines.map(\.name), ["A · Legs", "B · Push", "C · Pull", "Back day"])
-        for routine in routines { XCTAssertEqual(routine.exercises.count, 6, routine.name) }
+        XCTAssertEqual(routines.map(\.exercises.count), [5, 6, 6, 6])
+        XCTAssertFalse(routines[0].exercises.contains { $0.name == "Leg press" })
+        XCTAssertEqual(routines[0].exercises.first?.name, "Leg extension")
         let legs = routines[0]
         let ext = try XCTUnwrap(legs.exercises.first { $0.name == "Leg extension" })
         XCTAssertEqual(ext.weight(at: .regular), 65)
         XCTAssertEqual(ext.weight(at: .lijnbaan), 55)
-        let press = try XCTUnwrap(legs.exercises.first { $0.name == "Leg press" })
-        XCTAssertEqual(press.weight(at: .lijnbaan), 100, "Falls back to the regular weight")
-        XCTAssertEqual(routines[2].rehab.map(\.name), ["Pulley", "Reverse tennis"])
+        let abduction = try XCTUnwrap(legs.exercises.first { $0.name == "Hip abduction" })
+        XCTAssertEqual(abduction.weight(at: .lijnbaan), 70, "Falls back to the regular weight")
+        for routine in routines {
+            XCTAssertEqual(routine.rehab.map(\.name), ["Ankle inversion (cable)", "Single-leg calf raise"])
+        }
         let bench = try XCTUnwrap(routines[1].exercises.first)
         XCTAssertEqual(bench.reps, 8)
         XCTAssertEqual(bench.rest, 90)
@@ -211,7 +216,12 @@ final class LibraryAndRunTests: XCTestCase {
                                            excluding: [], remembered: ["barbell bench press": kept], pick: { _ in 0 })
         XCTAssertEqual(back?.name, "Barbell bench press")
         XCTAssertEqual(back?.weight, 40)
-        XCTAssertNil(ExerciseLibrary.shuffle(Exercise(name: "Pulley", weight: 5), excluding: []))
+        XCTAssertNil(ExerciseLibrary.shuffle(Exercise(name: "Ankle inversion (cable)", weight: 7.5), excluding: []))
+        let ext = Exercise(name: "Leg extension", weight: 65)
+        for _ in 0..<40 {
+            let pick = try XCTUnwrap(ExerciseLibrary.shuffle(ext, excluding: []))
+            XCTAssertFalse(ExerciseLibrary.notYet.contains(pick.name.lowercased()), pick.name)
+        }
     }
     func testRunPlanAndVerdicts() throws {
         XCTAssertEqual(RunPlan.steps.count, 12)
@@ -230,5 +240,25 @@ final class LibraryAndRunTests: XCTestCase {
         XCTAssertEqual(RunPlan.nextIndex(from: 3, verdict: .orange), 3)
         XCTAssertEqual(RunPlan.nextIndex(from: 0, verdict: .red), 0)
         XCTAssertEqual(RunPlan.nextIndex(from: 11, verdict: .green), 11)
+    }
+}
+
+final class RehabMigrationTests: XCTestCase {
+    func testOldRoutinesGetAnkleRehabAndLoseLegPress() {
+        var old = Routine(name: "A · Legs", subtitle: "", exercises: [
+            Exercise(name: "Leg press", weight: 100), Exercise(name: "Leg extension", weight: 67.5),
+            Exercise(name: "Hip abduction", weight: 70)
+        ], rehab: [Exercise(name: "Cable inversion", weight: 8.5, sets: 3, reps: 8),
+                   Exercise(name: "Short-foot (5 s hold)", weight: 0, kind: .bodyweight)])
+        let pull = Routine(name: "C · Pull", subtitle: "", exercises: [Exercise(name: "Lat pulldown", weight: 60)],
+                           rehab: [Exercise(name: "Pulley", weight: 5), Exercise(name: "Reverse tennis", weight: 2.5)])
+        old.transition = 150
+        let migrated = Routine.migrateToAnkleRehab([old, pull])
+        XCTAssertEqual(migrated[0].exercises.map(\.name), ["Leg extension", "Hip abduction"])
+        XCTAssertEqual(migrated[0].exercises.first?.weight, 67.5)
+        XCTAssertEqual(migrated[0].rehab.map(\.name), ["Ankle inversion (cable)", "Single-leg calf raise"])
+        XCTAssertEqual(migrated[0].rehab.first?.weight, 8.5, "Keeps your inversion weight")
+        XCTAssertEqual(migrated[0].transition, 150)
+        XCTAssertEqual(migrated[1].rehab.map(\.name), ["Ankle inversion (cable)", "Single-leg calf raise"])
     }
 }
