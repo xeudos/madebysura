@@ -15,7 +15,7 @@ final class SessionControlsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(button.frame.minY, app.frame.minY, file: file, line: line)
         XCTAssertLessThanOrEqual(button.frame.maxY, app.frame.maxY, file: file, line: line)
     }
-    func testControlsStayVisibleAndSecondSkipTap() {
+    func testControlsStayVisibleAndSkipIsInstant() {
         let app = launch()
         let skip = app.buttons["session.skip"]
         let primary = app.buttons["session.primary"]
@@ -26,10 +26,9 @@ final class SessionControlsTests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
         skip.tap()
-        XCTAssertTrue(primary.label.contains("Skip now"))
-        skip.tap()
-        let resumed = expectation(for: NSPredicate(format: "label CONTAINS %@", "Pause"), evaluatedWith: primary)
-        wait(for: [resumed], timeout: 5)
+        // No delay any more: the timer keeps running and the next interval (Rest) shows straight away.
+        XCTAssertTrue(primary.label.contains("Pause"))
+        XCTAssertTrue(app.staticTexts["REST"].waitForExistence(timeout: 2))
         assertVisible(skip, in: app)
     }
     func testControlsStayOnScreenWithLargeAccessibilityText() {

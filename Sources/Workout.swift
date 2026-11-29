@@ -1,9 +1,10 @@
 import Foundation
 
 enum PhaseKind: String, Codable {
-    case prepare, work, rest, recover, cooldown
+    case warmup, prepare, work, rest, recover, cooldown
     var title: String {
         switch self {
+        case .warmup: return "Warm up"
         case .prepare: return "Get ready"
         case .work: return "Work"
         case .rest: return "Rest"
@@ -13,10 +14,13 @@ enum PhaseKind: String, Codable {
     }
 }
 
+/// An interval timer. A "Get ready" countdown is placed before every work interval
+/// and before the cool down, so you always get a short heads-up.
 struct Workout: Codable, Identifiable, Equatable {
     var id = UUID()
     var name = "My intervals"
-    var prepare = 10
+    var warmup = 0
+    var getReady = 10
     var work = 30
     var rest = 15
     var rounds = 8
@@ -25,12 +29,79 @@ struct Workout: Codable, Identifiable, Equatable {
     var cooldown = 30
     var exercises: [String] = []
     var countdownSeconds = 3
+    /// Optional labels, e.g. "Run · 8 km/h" for work and "Walk · 5 km/h" for rest.
+    var workName = ""
+    var restName = ""
+    var warmupName = ""
+    var cooldownName = ""
+    /// Ask for a 0–10 pain score after the session (run rehab).
+    var trackPain = false
+
+    init(id: UUID = UUID(), name: String = "My intervals", warmup: Int = 0, getReady: Int = 10,
+         work: Int = 30, rest: Int = 15, rounds: Int = 8, sets: Int = 1, recovery: Int = 60,
+         cooldown: Int = 30, exercises: [String] = [], countdownSeconds: Int = 3,
+         workName: String = "", restName: String = "", warmupName: String = "",
+         cooldownName: String = "", trackPain: Bool = false) {
+        self.id = id; self.name = name; self.warmup = warmup; self.getReady = getReady
+        self.work = work; self.rest = rest; self.rounds = rounds; self.sets = sets
+        self.recovery = recovery; self.cooldown = cooldown; self.exercises = exercises
+        self.countdownSeconds = countdownSeconds; self.workName = workName; self.restName = restName
+        self.warmupName = warmupName; self.cooldownName = cooldownName; self.trackPain = trackPain
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, prepare, warmup, getReady, work, rest, rounds, sets, recovery, cooldown,
+             exercises, countdownSeconds, workName, restName, warmupName, cooldownName, trackPain
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let fallback = Workout()
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? fallback.name
+        work = try c.decodeIfPresent(Int.self, forKey: .work) ?? fallback.work
+        rest = try c.decodeIfPresent(Int.self, forKey: .rest) ?? fallback.rest
+        rounds = try c.decodeIfPresent(Int.self, forKey: .rounds) ?? fallback.rounds
+        sets = try c.decodeIfPresent(Int.self, forKey: .sets) ?? fallback.sets
+        recovery = try c.decodeIfPresent(Int.self, forKey: .recovery) ?? fallback.recovery
+        cooldown = try c.decodeIfPresent(Int.self, forKey: .cooldown) ?? fallback.cooldown
+        exercises = try c.decodeIfPresent([String].self, forKey: .exercises) ?? []
+        countdownSeconds = try c.decodeIfPresent(Int.self, forKey: .countdownSeconds) ?? fallback.countdownSeconds
+        workName = try c.decodeIfPresent(String.self, forKey: .workName) ?? ""
+        restName = try c.decodeIfPresent(String.self, forKey: .restName) ?? ""
+        warmupName = try c.decodeIfPresent(String.self, forKey: .warmupName) ?? ""
+        cooldownName = try c.decodeIfPresent(String.self, forKey: .cooldownName) ?? ""
+        trackPain = try c.decodeIfPresent(Bool.self, forKey: .trackPain) ?? false
+        if let ready = try c.decodeIfPresent(Int.self, forKey: .getReady) {
+            getReady = ready
+            warmup = try c.decodeIfPresent(Int.self, forKey: .warmup) ?? 0
+        } else {
+            // Timers saved by 1.x had a single "prepare" phase at the start.
+            // Short ones become the new Get ready, long ones become a warm up.
+            let old = try c.decodeIfPresent(Int.self, forKey: .prepare) ?? 10
+            if old > 30 { warmup = old; getReady = 10 } else { warmup = 0; getReady = old == 0 ? 10 : old }
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(name, forKey: .name)
+        try c.encode(warmup, forKey: .warmup); try c.encode(getReady, forKey: .getReady)
+        try c.encode(work, forKey: .work); try c.encode(rest, forKey: .rest)
+        try c.encode(rounds, forKey: .rounds); try c.encode(sets, forKey: .sets)
+        try c.encode(recovery, forKey: .recovery); try c.encode(cooldown, forKey: .cooldown)
+        try c.encode(exercises, forKey: .exercises); try c.encode(countdownSeconds, forKey: .countdownSeconds)
+        try c.encode(workName, forKey: .workName); try c.encode(restName, forKey: .restName)
+        try c.encode(warmupName, forKey: .warmupName); try c.encode(cooldownName, forKey: .cooldownName)
+        try c.encode(trackPain, forKey: .trackPain)
+    }
 
     var validationMessage: String? {
         guard (1...3600).contains(work) else { return "Work must be between 1 second and 60 minutes." }
-        guard [prepare, rest, recovery, cooldown].allSatisfy({ (0...3600).contains($0) }) else {
+        guard [warmup, rest, recovery, cooldown].allSatisfy({ (0...3600).contains($0) }) else {
             return "Each interval must be between 0 and 60 minutes."
         }
+        guard (0...60).contains(getReady) else { return "Get ready must be between 0 and 60 seconds." }
         guard (1...60).contains(rounds), (1...20).contains(sets) else {
             return "Choose 1–60 rounds and 1–20 sets."
         }
@@ -38,36 +109,52 @@ struct Workout: Codable, Identifiable, Equatable {
         guard totalDuration <= 10800 else { return "Keep the total workout under 3 hours." }
         return nil
     }
-    var totalDuration: Int {
-        prepare + sets * (rounds * work + max(0, rounds - 1) * rest)
-        + max(0, sets - 1) * recovery + cooldown
-    }
+    var totalDuration: Int { phases.reduce(0) { $0 + $1.duration } }
     var workDuration: Int { sets * rounds * work }
+
+    private func label(_ custom: String, _ kind: PhaseKind) -> String {
+        let trimmed = custom.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? kind.title : trimmed
+    }
+
     var phases: [WorkoutPhase] {
         var result: [WorkoutPhase] = []
-        func append(_ kind: PhaseKind, _ seconds: Int, _ round: Int = 0, _ set: Int = 0, _ name: String? = nil) {
+        func append(_ kind: PhaseKind, _ seconds: Int, _ round: Int, _ set: Int, _ name: String) {
             if seconds > 0 {
-                result.append(WorkoutPhase(kind: kind, duration: seconds, round: round, set: set, name: name ?? kind.title))
+                result.append(WorkoutPhase(kind: kind, duration: seconds, round: round, set: set, name: name))
             }
         }
-        append(.prepare, prepare)
+        append(.warmup, warmup, 0, 0, label(warmupName, .warmup))
         for set in 1...max(1, sets) {
             for round in 1...max(1, rounds) {
-                let custom = exercises.indices.contains(round - 1) ? exercises[round - 1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
-                append(.work, work, round, set, custom.isEmpty ? "Work" : custom)
-                if round < rounds { append(.rest, rest, round, set) }
+                let custom = exercises.indices.contains(round - 1)
+                    ? exercises[round - 1].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+                let name = custom.isEmpty ? label(workName, .work) : custom
+                append(.prepare, getReady, round, set, "Up next: \(name)")
+                append(.work, work, round, set, name)
+                if round < rounds { append(.rest, rest, round, set, label(restName, .rest)) }
             }
-            if set < sets { append(.recover, recovery, rounds, set) }
+            if set < sets { append(.recover, recovery, rounds, set, PhaseKind.recover.title) }
         }
-        append(.cooldown, cooldown, rounds, sets)
+        if cooldown > 0 {
+            let name = label(cooldownName, .cooldown)
+            append(.prepare, getReady, rounds, sets, "Up next: \(name)")
+            append(.cooldown, cooldown, rounds, sets, name)
+        }
         return result
     }
 
     static var presets: [Workout] {
         [
-            Workout(name: "Tabata", prepare: 10, work: 20, rest: 10, rounds: 8, sets: 1, recovery: 60, cooldown: 30),
-            Workout(name: "Classic HIIT", prepare: 10, work: 40, rest: 20, rounds: 10, sets: 1, recovery: 60, cooldown: 30),
-            Workout(name: "Strength circuit", prepare: 15, work: 45, rest: 20, rounds: 4, sets: 3, recovery: 90, cooldown: 60,
+            Workout(name: "Run session 2", warmup: 300, getReady: 10, work: 60, rest: 120, rounds: 5, sets: 1,
+                    recovery: 0, cooldown: 300, workName: "Run · 8 km/h", restName: "Walk · 5 km/h",
+                    warmupName: "Walk · 5 km/h", cooldownName: "Walk · 4.5 km/h", trackPain: true),
+            Workout(name: "Run session 3", warmup: 300, getReady: 10, work: 90, rest: 120, rounds: 5, sets: 1,
+                    recovery: 0, cooldown: 300, workName: "Run · 8 km/h", restName: "Walk · 5 km/h",
+                    warmupName: "Walk · 5 km/h", cooldownName: "Walk · 4.5 km/h", trackPain: true),
+            Workout(name: "Tabata", getReady: 10, work: 20, rest: 10, rounds: 8, sets: 1, recovery: 60, cooldown: 30),
+            Workout(name: "Classic HIIT", getReady: 10, work: 40, rest: 20, rounds: 10, sets: 1, recovery: 60, cooldown: 30),
+            Workout(name: "Strength circuit", getReady: 10, work: 45, rest: 20, rounds: 4, sets: 3, recovery: 90, cooldown: 60,
                     exercises: ["Squats", "Push-ups", "Lunges", "Plank"])
         ]
     }
@@ -118,6 +205,13 @@ func clockText(_ seconds: Int) -> String {
         return String(format: "%d:%02d:%02d", value / 3600, (value % 3600) / 60, value % 60)
     }
     return String(format: "%02d:%02d", value / 60, value % 60)
+}
+
+/// Short human duration: "45 min", "1 h 05 min".
+func minutesText(_ seconds: Int) -> String {
+    let minutes = Int((Double(max(0, seconds)) / 60).rounded())
+    if minutes >= 60 { return String(format: "%d h %02d min", minutes / 60, minutes % 60) }
+    return "\(minutes) min"
 }
 
 enum CountdownSchedule {

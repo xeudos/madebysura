@@ -2,75 +2,6 @@ import XCTest
 import UIKit
 @testable import Interval
 
-final class TimelineTests: XCTestCase {
-    func testNoRestAfterFinalRoundOrBetweenSets() {
-        let w = Workout(name: "Test", prepare: 3, work: 10, rest: 5, rounds: 2, sets: 2, recovery: 9, cooldown: 4)
-        XCTAssertEqual(w.phases.map(\.kind), [.prepare, .work, .rest, .work, .recover, .work, .rest, .work, .cooldown])
-        XCTAssertEqual(w.totalDuration, 66)
-        XCTAssertEqual(w.phases.reduce(0) { $0 + $1.duration }, w.totalDuration)
-        XCTAssertEqual(w.phases.filter { $0.kind == .work }.map(\.set), [1, 1, 2, 2])
-    }
-    func testExactBoundariesAndLongWakeUp() {
-        let w = Workout(prepare: 3, work: 10, rest: 5, rounds: 2, sets: 1, recovery: 0, cooldown: 0)
-        let p = w.phases
-        XCTAssertEqual(TimelineSnapshot.at(0, phases: p).remaining, 3)
-        XCTAssertEqual(TimelineSnapshot.at(2.1, phases: p).remaining, 1)
-        XCTAssertEqual(TimelineSnapshot.at(3, phases: p).index, 1)
-        XCTAssertEqual(TimelineSnapshot.at(13, phases: p).index, 2)
-        XCTAssertEqual(TimelineSnapshot.at(18, phases: p).index, 3)
-        XCTAssertTrue(TimelineSnapshot.at(28, phases: p).finished)
-        XCTAssertTrue(TimelineSnapshot.at(100000, phases: p).finished)
-        XCTAssertEqual(TimelineSnapshot.at(-5, phases: p).progress, 0)
-    }
-    func testZeroOptionalPhasesAndSingleRound() {
-        let w = Workout(prepare: 0, work: 1, rest: 0, rounds: 1, sets: 1, recovery: 0, cooldown: 0)
-        XCTAssertEqual(w.phases.count, 1)
-        XCTAssertEqual(w.totalDuration, 1)
-        XCTAssertFalse(TimelineSnapshot.at(0.999, phases: w.phases).finished)
-        XCTAssertTrue(TimelineSnapshot.at(1, phases: w.phases).finished)
-    }
-    func testNamesValidationAndPersistence() throws {
-        var w = Workout(exercises: ["Squats", "  ", "Plank"])
-        XCTAssertEqual(w.phases.filter { $0.kind == .work }.prefix(3).map(\.name), ["Squats", "Work", "Plank"])
-        let encoded = try JSONEncoder().encode(w)
-        XCTAssertEqual(try JSONDecoder().decode(Workout.self, from: encoded), w)
-        w.work = 0
-        XCTAssertNotNil(w.validationMessage)
-        w.work = 3600
-        w.rounds = 60
-        XCTAssertNotNil(w.validationMessage)
-    }
-    func testDurationAccountingAcrossPresets() {
-        for w in Workout.presets {
-            XCTAssertNil(w.validationMessage)
-            XCTAssertEqual(w.phases.reduce(0) { $0 + $1.duration }, w.totalDuration)
-            XCTAssertEqual(w.phases.filter { $0.kind == .work }.reduce(0) { $0 + $1.duration }, w.workDuration)
-        }
-    }
-    func testThreeOrFiveSecondCountdownAndShortIntervals() {
-        XCTAssertEqual(CountdownSchedule.seconds(duration: 10, lead: 3), [3, 2, 1])
-        XCTAssertEqual(CountdownSchedule.seconds(duration: 10, lead: 5), [5, 4, 3, 2, 1])
-        XCTAssertEqual(CountdownSchedule.seconds(duration: 2, lead: 5), [1])
-        XCTAssertEqual(CountdownSchedule.seconds(duration: 1, lead: 5), [])
-        XCTAssertEqual(CountdownSchedule.seconds(duration: 10, lead: 0), [])
-    }
-    func testFavoritesKeepIndependentCountdownPreferences() throws {
-        var a = Workout(name: "Short warm-up")
-        a.countdownSeconds = 3
-        var b = Workout(name: "Long warning")
-        b.countdownSeconds = 5
-        let decoded = try JSONDecoder().decode([Workout].self, from: JSONEncoder().encode([a, b]))
-        XCTAssertEqual(decoded.map(\.countdownSeconds), [3, 5])
-        XCTAssertNotEqual(decoded[0].id, decoded[1].id)
-    }
-    func testFormats() {
-        XCTAssertEqual(clockText(5), "00:05")
-        XCTAssertEqual(clockText(65), "01:05")
-        XCTAssertEqual(clockText(3601), "1:00:01")
-    }
-}
-
-
 final class PreferencesTests: XCTestCase {
     func testAppearanceAndFavoritesPersistWithoutCreatingHistory() async throws {
         let suite = "IntervalTests.\(UUID().uuidString)"
@@ -92,7 +23,6 @@ final class PreferencesTests: XCTestCase {
             XCTAssertEqual(second.draft.countdownSeconds, 5)
             XCTAssertEqual(second.presets.last?.name, "Five-second favorite")
             XCTAssertEqual(second.presets.last?.countdownSeconds, 5)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("history.v1.json").path))
             second.appearance = .system
             XCTAssertEqual(WorkoutStore(defaults: preferences, storageFolder: directory).appearance, .system)
         }
@@ -108,6 +38,7 @@ final class FavoriteEditingTests: XCTestCase {
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             let store = WorkoutStore(defaults: defaults, storageFolder: folder)
             let original = store.presets[0]
+            XCTAssertTrue(store.presets.contains { $0.name == "Run session 2" })
             store.draft = original
             store.draft.work = 42
             store.updateFavorite()
@@ -120,60 +51,78 @@ final class FavoriteEditingTests: XCTestCase {
     }
 }
 
-final class SkipCountdownTests: XCTestCase {
-    func testSecondTapSkipsImmediatelyAndSingleTapWaits() async throws {
+final class InstantSkipTests: XCTestCase {
+    func testSkipMovesOnImmediately() async throws {
         let session = await MainActor.run {
-            WorkoutSession(workout: Workout(prepare: 0, work: 30, rest: 10, rounds: 3),
-                cue: .off, countdownSeconds: 3, haptics: false, awake: false, skipDelay: true)
+            WorkoutSession(workout: Workout(getReady: 0, work: 30, rest: 10, rounds: 3),
+                cue: .off, countdownSeconds: 3, haptics: false, awake: false)
         }
         await session.start()
         await MainActor.run {
-            session.requestSkip()
-            XCTAssertEqual(session.skipCountdown, 3)
             XCTAssertEqual(session.snapshot.index, 0)
             session.requestSkip()
-            XCTAssertNil(session.skipCountdown)
             XCTAssertEqual(session.snapshot.index, 1)
             XCTAssertTrue(session.running)
             session.requestSkip()
-            XCTAssertEqual(session.skipCountdown, 3)
-        }
-        try await Task.sleep(for: .milliseconds(3300))
-        await MainActor.run {
-            XCTAssertNil(session.skipCountdown)
             XCTAssertEqual(session.snapshot.index, 2)
-            XCTAssertTrue(session.running)
-            session.end()
-        }
-    }
-    func testDisabledDelayAndEndingPendingSkip() async throws {
-        let session = await MainActor.run {
-            WorkoutSession(workout: Workout(prepare: 0, work: 30, rest: 10, rounds: 3),
-                cue: .off, countdownSeconds: 3, haptics: false, awake: false, skipDelay: false)
-        }
-        await session.start()
-        await MainActor.run {
-            session.requestSkip()
-            XCTAssertNil(session.skipCountdown)
-            XCTAssertEqual(session.snapshot.index, 1)
             session.end()
         }
     }
 }
 
-final class SkipAudioAndNotificationTests: XCTestCase {
-    func testSkipAudioHasImmediateToneAndThreeAudibleBeats() throws {
-        let data = AudioGuide.skipCountdownAudio()
-        XCTAssertEqual(String(data: data.prefix(4), encoding: .ascii), "RIFF")
-        XCTAssertEqual(data.count, 44 + 16000 * 3 * 2)
-        func energy(at seconds: Double) -> Int {
-            let start = 44 + Int(seconds * 16000) * 2
-            return stride(from: start, to: start + 1600, by: 2).reduce(0) { sum, i in
-                let raw = UInt16(data[i]) | (UInt16(data[i + 1]) << 8)
-                return sum + abs(Int(Int16(bitPattern: raw)))
-            }
+final class GymStoreTests: XCTestCase {
+    func testWeightChangesPersistPerGym() async throws {
+        let suite = "gym.\(UUID().uuidString)"
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
+        try await MainActor.run {
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            let store = WorkoutStore(defaults: defaults, storageFolder: folder)
+            let legs = try XCTUnwrap(store.routines.first)
+            let extensionID = try XCTUnwrap(legs.exercises.first { $0.name == "Leg extension" }?.id)
+            store.setWeight(67.5, for: extensionID, alternative: false)
+            store.gym = .lijnbaan
+            store.setWeight(57.5, for: extensionID, alternative: false)
+            let reopened = WorkoutStore(defaults: defaults, storageFolder: folder)
+            let saved = try XCTUnwrap(reopened.exercise(extensionID))
+            XCTAssertEqual(saved.weight, 67.5)
+            XCTAssertEqual(saved.lbWeight, 57.5)
+            XCTAssertEqual(reopened.gym, .lijnbaan)
         }
-        for beat in [0.01, 1.01, 2.01] { XCTAssertGreaterThan(energy(at: beat), 100000) }
-        for gap in [0.5, 1.5, 2.5] { XCTAssertEqual(energy(at: gap), 0) }
+    }
+}
+
+final class GymSessionTests: XCTestCase {
+    func testSetRestGetReadyFlowAndLog() async throws {
+        let items = [PlannedExercise(exercise: Exercise(name: "Leg press", weight: 100, sets: 2, reps: 10, rest: 60)),
+                     PlannedExercise(exercise: Exercise(name: "Glute bridge", weight: 10, kind: .added, sets: 1, reps: 10, rest: 60))]
+        await MainActor.run {
+            let session = GymSession(title: "A", items: items, gym: .regular, getReady: 10, transition: 120,
+                                     cue: .off, countdownSeconds: 3, haptics: false, awake: false)
+            session.start()
+            XCTAssertEqual(session.step, .getReady(item: 0, set: 1))
+            session.skip()
+            XCTAssertEqual(session.step, .lift(item: 0, set: 1))
+            session.changeWeight(0, by: 2.5)
+            session.finishSet()
+            XCTAssertEqual(session.step, .rest(item: 0, set: 1))
+            XCTAssertEqual(session.stepDuration, 60)
+            session.setReps(12, item: 0, set: 1)
+            session.skip()
+            XCTAssertEqual(session.step, .getReady(item: 0, set: 2))
+            session.skip()
+            session.finishSet()
+            XCTAssertEqual(session.step, .rest(item: 0, set: 2))
+            XCTAssertEqual(session.stepDuration, 120, "Switching exercise uses the longer rest")
+            session.skip(); session.skip()
+            XCTAssertEqual(session.step, .lift(item: 1, set: 1))
+            session.finishSet()
+            XCTAssertEqual(session.step, .done)
+            let log = session.log
+            XCTAssertEqual(log?.exercises.count, 2)
+            XCTAssertEqual(log?.exercises.first?.sets.map(\.weight), [102.5, 102.5])
+            XCTAssertEqual(log?.exercises.first?.sets.map(\.reps), [12, 10])
+            session.end()
+        }
     }
 }

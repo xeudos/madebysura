@@ -4,18 +4,18 @@ import AVFoundation
 /// interval/countdown sounds with the screen locked without relying on timers.
 final class AudioGuide {
     private var player: AVAudioPlayer?
-    private var skipPlayer: AVAudioPlayer?
     private let speech = AVSpeechSynthesizer()
     private var trackURL: URL?
     var mode: CueMode = .voice
     var countdownSeconds = 3
 
-    func prepare(phases: [WorkoutPhase]) async throws {
-        stop()
+    /// Renders the cue track for these phases. `finalTone` adds the "done/go" tone at the end.
+    func prepare(phases: [WorkoutPhase], finalTone: Bool = true) async throws {
+        stop(deactivate: false)
         guard mode != .off else { return }
         let countdown = countdownSeconds
         let url = try await Task.detached(priority: .userInitiated) {
-            try Self.makeTrack(phases: phases, countdownSeconds: countdown)
+            try Self.makeTrack(phases: phases, countdownSeconds: countdown, finalTone: finalTone)
         }.value
         trackURL = url
         let session = AVAudioSession.sharedInstance()
@@ -28,49 +28,10 @@ final class AudioGuide {
 
     func play(at elapsed: Double) {
         guard mode != .off else { return }
-        skipPlayer?.stop()
         player?.currentTime = elapsed
         player?.play()
     }
-    func warning(_ seconds: Int) {
-        if mode == .voice { say("\(seconds)") }
-    }
-    /// A separate, short PCM track gives immediate feedback in voice AND beep mode.
-    /// Its three tones keep playing even when the UI's countdown task is suspended.
-    func startSkipCountdown() {
-        guard mode != .off else { return }
-        do {
-            skipPlayer = try AVAudioPlayer(data: Self.skipCountdownAudio())
-            skipPlayer?.volume = 0.9
-            skipPlayer?.prepareToPlay()
-            skipPlayer?.play()
-        } catch { }
-        warning(3)
-    }
-    static func skipCountdownAudio() -> Data {
-        let rate = 16000
-        let samples = rate * 3
-        var data = Data()
-        func text(_ value: String) { data.append(contentsOf: value.utf8) }
-        func u16(_ value: UInt16) { var n = value.littleEndian; withUnsafeBytes(of: &n) { data.append(contentsOf: $0) } }
-        func u32(_ value: UInt32) { var n = value.littleEndian; withUnsafeBytes(of: &n) { data.append(contentsOf: $0) } }
-        text("RIFF"); u32(UInt32(36 + samples * 2)); text("WAVEfmt ")
-        u32(16); u16(1); u16(1); u32(UInt32(rate)); u32(UInt32(rate * 2)); u16(2); u16(16)
-        text("data"); u32(UInt32(samples * 2))
-        for frame in 0..<samples {
-            let time = Double(frame) / Double(rate)
-            let beat = Int(time)
-            let local = time - Double(beat)
-            let length = beat == 0 ? 0.22 : 0.13
-            let frequency = beat == 0 ? 1200.0 : 900.0
-            let envelope = local < length ? min(1, local / 0.006) * min(1, (length - local) / 0.02) : 0
-            let sample = Int16(sin(2 * .pi * frequency * local) * envelope * 20000)
-            u16(UInt16(bitPattern: sample))
-        }
-        return data
-    }
     func pause() {
-        skipPlayer?.stop()
         player?.pause()
         speech.stopSpeaking(at: .immediate)
     }
@@ -83,15 +44,47 @@ final class AudioGuide {
         utterance.volume = 0.9
         speech.speak(utterance)
     }
-    func stop() {
-        skipPlayer?.stop()
-        skipPlayer = nil
+    func stop(deactivate: Bool = true) {
         player?.stop()
         player = nil
-        speech.stopSpeaking(at: .immediate)
+        if deactivate { speech.stopSpeaking(at: .immediate) }
         if let trackURL { try? FileManager.default.removeItem(at: trackURL) }
         trackURL = nil
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if deactivate {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+    /// A short tone right now, e.g. when a set starts.
+    func tone() {
+        guard mode != .off else { return }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try session.setActive(true)
+            tonePlayer = try AVAudioPlayer(data: Self.goTone())
+            tonePlayer?.volume = 0.9
+            tonePlayer?.play()
+        } catch { }
+    }
+    private var tonePlayer: AVAudioPlayer?
+    static func goTone() -> Data {
+        let rate = 16000
+        let samples = rate / 2
+        var data = Data()
+        func text(_ value: String) { data.append(contentsOf: value.utf8) }
+        func u16(_ value: UInt16) { var n = value.littleEndian; withUnsafeBytes(of: &n) { data.append(contentsOf: $0) } }
+        func u32(_ value: UInt32) { var n = value.littleEndian; withUnsafeBytes(of: &n) { data.append(contentsOf: $0) } }
+        text("RIFF"); u32(UInt32(36 + samples * 2)); text("WAVEfmt ")
+        u32(16); u16(1); u16(1); u32(UInt32(rate)); u32(UInt32(rate * 2)); u16(2); u16(16)
+        text("data"); u32(UInt32(samples * 2))
+        for frame in 0..<samples {
+            let time = Double(frame) / Double(rate)
+            let length = 0.3
+            let envelope = time < length ? min(1, time / 0.006) * min(1, (length - time) / 0.03) : 0
+            let sample = Int16(sin(2 * .pi * 1400 * time) * envelope * 20000)
+            u16(UInt16(bitPattern: sample))
+        }
+        return data
     }
 
     private struct Tone {
@@ -99,20 +92,26 @@ final class AudioGuide {
         let length: Double
         let frequency: Double
     }
-    private static func makeTrack(phases: [WorkoutPhase], countdownSeconds: Int) throws -> URL {
+    private static func makeTrack(phases: [WorkoutPhase], countdownSeconds: Int, finalTone: Bool) throws -> URL {
         var tones: [Tone] = []
         var elapsed = 0
         for phase in phases {
-            tones.append(Tone(start: Double(elapsed), length: 0.28,
-                              frequency: phase.kind == .work ? 1100 : 700))
+            let frequency: Double
+            switch phase.kind {
+            case .work: frequency = 1100
+            case .prepare: frequency = 950
+            default: frequency = 700
+            }
+            tones.append(Tone(start: Double(elapsed), length: 0.28, frequency: frequency))
             for seconds in CountdownSchedule.seconds(duration: phase.duration, lead: countdownSeconds) {
                 tones.append(Tone(start: Double(elapsed + phase.duration - seconds),
                                   length: 0.10, frequency: 850))
             }
             elapsed += phase.duration
         }
-        tones.append(Tone(start: Double(elapsed), length: 0.50, frequency: 1400))
+        if finalTone { tones.append(Tone(start: Double(elapsed), length: 0.50, frequency: 1400)) }
         tones.sort { $0.start < $1.start }
+        if tones.isEmpty { tones.append(Tone(start: 0, length: 0, frequency: 0)) }
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("interval-\(UUID().uuidString).wav")
         do {

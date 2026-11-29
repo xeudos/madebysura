@@ -34,9 +34,19 @@ struct SettingsView: View {
                 }.listRowBackground(Theme.surface)
 
                 Section {
-                    Toggle("3-second skip countdown", isOn: $store.skipDelay)
-                } footer: {
-                    Text("Tap Skip once for 3 seconds to get ready. Tap again during the countdown to skip immediately. Paused timers skip immediately.")
+                    Stepper(value: $store.gymGetReady, in: 0...30, step: 5) {
+                        HStack {
+                            Text("Get ready before each set")
+                            Spacer()
+                            Text(store.gymGetReady == 0 ? "Off" : "\(store.gymGetReady) s").foregroundStyle(.secondary)
+                        }
+                    }
+                    Picker("Gym", selection: $store.gym) {
+                        ForEach(GymLocation.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    Button("Restore starter routines") { store.restoreStarterRoutines() }
+                } header: { Text("Gym") } footer: {
+                    Text("Lijnbaan uses its own weights where the machines differ. Skip always moves on straight away.")
                 }.listRowBackground(Theme.surface)
                 Section {
                     Toggle("Haptic countdown", isOn: $store.haptics)
@@ -48,17 +58,17 @@ struct SettingsView: View {
                 Section {
                     HStack(spacing: 13) {
                         Image(systemName: "timer").font(.system(size: 24, weight: .light))
-                            .foregroundStyle(Theme.lime).frame(width: 44, height: 44)
-                            .background(Theme.lime.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+                            .foregroundStyle(Theme.accent).frame(width: 44, height: 44)
+                            .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Interval").font(.system(size: 17, weight: .semibold))
-                            Text("Made by Sura · 1.2.4").font(.caption).foregroundStyle(.secondary)
+                            Text("Made by Sura · 2.0.0").font(.caption).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 6)
-                } footer: { Text("Your favorites stay on this device. No account, ads, or subscriptions.") }
+                } footer: { Text("Your favorites, routines and log stay on this device. No account, ads, or subscriptions.") }
                     .listRowBackground(Theme.surface)
             }
-            .tint(Theme.lime)
+            .tint(Theme.accent)
             .scrollContentBackground(.hidden).background(Theme.background)
             .navigationTitle("Settings")
         }

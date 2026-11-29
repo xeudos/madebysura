@@ -12,9 +12,6 @@ final class WorkoutSession: ObservableObject {
     @Published private(set) var running = false
     @Published private(set) var preparing = true
     @Published private(set) var finished = false
-    @Published private(set) var skipCountdown: Int?
-    private var skipTask: Task<Void, Never>?
-    private let skipDelay: Bool
     @Published var error: String?
     @Published private(set) var actualSeconds: Double = 0
 
@@ -28,8 +25,7 @@ final class WorkoutSession: ObservableObject {
     private let haptics: Bool
     private let awake: Bool
 
-    init(workout: Workout, cue: CueMode, countdownSeconds: Int, haptics: Bool, awake: Bool, skipDelay: Bool = true) {
-        self.skipDelay = skipDelay
+    init(workout: Workout, cue: CueMode, countdownSeconds: Int, haptics: Bool, awake: Bool) {
         self.workout = workout
         self.phases = workout.phases
         self.cue = cue
@@ -81,11 +77,6 @@ final class WorkoutSession: ObservableObject {
         timer = newTimer
     }
     func pause() {
-        if skipCountdown != nil {
-            skipTask?.cancel(); skipTask = nil; skipCountdown = nil
-            guide.pause()
-            return
-        }
         guard running else { return }
         update()
         if finished { return }
@@ -99,36 +90,8 @@ final class WorkoutSession: ObservableObject {
     }
     func toggle() { running ? pause() : resume() }
 
-    func requestSkip() {
-        guard !preparing, !finished else { return }
-        if skipCountdown != nil { finishSkip(); return }
-        guard skipDelay && running else { skip(); return }
-        pause()
-        guard !finished else { return }
-        skipCountdown = 3
-        guide.startSkipCountdown()
-        skipTask = Task { [weak self] in
-            do {
-                for seconds in [2, 1] {
-                    try await Task.sleep(for: .seconds(1))
-                    guard let self, !Task.isCancelled else { return }
-                    self.skipCountdown = seconds
-                    self.guide.warning(seconds)
-                }
-                try await Task.sleep(for: .seconds(1))
-                guard let self, !Task.isCancelled else { return }
-                self.finishSkip()
-            } catch { }
-        }
-    }
-    private func finishSkip() {
-        skipTask?.cancel()
-        skipTask = nil
-        skipCountdown = nil
-        guide.pause()
-        skip()
-        if !finished { resume() }
-    }
+    /// Skips straight to the next interval. No delay: the next phase (usually Get ready) starts now.
+    func requestSkip() { skip() }
     func skip() {
         guard !finished, !preparing else { return }
         if running { update() }
@@ -173,9 +136,14 @@ final class WorkoutSession: ObservableObject {
             if haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         } else if running, let phase {
             if previous.index != snapshot.index || lastCue.isEmpty {
-                guide.say(phase.kind == .work
-                          ? "\(phase.name). Round \(phase.round) of \(workout.rounds)."
-                          : phase.name)
+                switch phase.kind {
+                case .work:
+                    guide.say(workout.rounds > 1 ? "\(phase.name). Round \(phase.round) of \(workout.rounds)." : phase.name)
+                case .prepare:
+                    guide.say("Get ready. \(phase.name)")
+                default:
+                    guide.say(phase.name)
+                }
                 if haptics && UIApplication.shared.applicationState == .active {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 }
@@ -193,9 +161,6 @@ final class WorkoutSession: ObservableObject {
         }
     }
     func end() {
-        skipTask?.cancel()
-        skipTask = nil
-        skipCountdown = nil
         if running { pause() }
         timer?.invalidate()
         timer = nil
