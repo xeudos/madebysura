@@ -9,7 +9,7 @@ struct PainScorePicker: View {
     private func color(_ score: Int) -> Color {
         if score <= 2 { return Theme.success }
         if score <= 3 { return Theme.ready }
-        return Theme.accent
+        return Theme.red
     }
 
     var body: some View {
@@ -97,9 +97,9 @@ struct LogView: View {
                     HStack(spacing: 12) {
                         Image(systemName: log.kind == .run ? "figure.run" : "dumbbell.fill")
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(log.kind == .run ? Theme.rest : Theme.accent)
+                            .foregroundStyle(log.kind == .run ? Theme.blue : Theme.accent)
                             .frame(width: 40, height: 40)
-                            .glass(log.kind == .run ? Theme.rest : Theme.accent, radius: 20)
+                            .glass(log.kind == .run ? Theme.blue : Theme.accent, radius: 20)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(log.title).font(.system(size: 16, weight: .bold, design: .rounded))
                             Text(log.date, format: .dateTime.weekday(.wide).day().month().hour().minute())
@@ -152,7 +152,7 @@ struct LogView: View {
         VStack(spacing: 3) {
             Text(label).font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
             Text(value.map { "\($0)" } ?? "–").font(Theme.numerals(16, weight: .heavy))
-                .foregroundStyle(value.map { $0 <= 2 ? Theme.success : ($0 == 3 ? Theme.ready : Theme.accent) } ?? .secondary)
+                .foregroundStyle(value.map { $0 <= 2 ? Theme.success : ($0 == 3 ? Theme.ready : Theme.red) } ?? .secondary)
         }.frame(maxWidth: .infinity).padding(.vertical, 8)
             .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
@@ -223,7 +223,7 @@ struct LogView: View {
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     ForEach(Array(scores.enumerated()), id: \.offset) { _, score in
                         BarMark(x: .value("Date", score.date, unit: .day), y: .value("Score", score.worst))
-                            .foregroundStyle(score.worst <= 2 ? Theme.success : (score.worst == 3 ? Theme.ready : Theme.accent))
+                            .foregroundStyle(score.worst <= 2 ? Theme.success : (score.worst == 3 ? Theme.ready : Theme.red))
                             .cornerRadius(4)
                     }
                 }

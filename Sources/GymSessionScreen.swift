@@ -190,7 +190,7 @@ struct GymSessionScreen: View {
                         .foregroundStyle(Theme.rest)
                 }
                 Text(session.name(item))
-                    .font(.system(size: compact ? 30 : 36, weight: .heavy, design: .rounded))
+                    .font(.system(size: compact ? 30 : 36, weight: .semibold, design: .rounded))
                     .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
                 Text("\(exercise.reps) reps").font(Theme.numerals(compact ? 52 : 64, weight: .heavy))
                     .foregroundStyle(color)
@@ -240,7 +240,7 @@ struct GymSessionScreen: View {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Theme.success)
                 .symbolEffect(.bounce, value: session.step)
                 .padding(.top, 10)
-            Text("Session complete").font(.system(size: 28, weight: .heavy, design: .rounded))
+            Text("Session complete").font(.system(size: 28, weight: .semibold, design: .rounded))
             HStack(spacing: 10) {
                 stat(minutesText(session.log?.duration ?? session.elapsedTotal), "Time")
                 stat("\(session.doneSets)", "Sets")

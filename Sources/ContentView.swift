@@ -165,7 +165,7 @@ struct TimerHome: View {
     private func sectionHeader(_ section: BlockSection) -> some View {
         HStack {
             Text(section == .loop ? "Loop × \(store.draft.rounds) rounds" : section.title)
-                .font(.system(size: 13, weight: .heavy, design: .rounded)).textCase(.uppercase).tracking(1)
+                .font(.system(size: 13, weight: .semibold, design: .rounded)).textCase(.uppercase).tracking(1)
                 .foregroundStyle(section == .loop ? Theme.accent : .secondary)
             Spacer()
             if section == .loop {
@@ -257,7 +257,7 @@ struct TimerHome: View {
                 .padding(14).panel(radius: 18)
             }
             if let message = store.draft.validationMessage {
-                Text(message).font(.footnote).foregroundStyle(Theme.accent)
+                Text(message).font(.footnote).foregroundStyle(Theme.red)
             }
             Text("Get ready blocks beep every second. Swipe a block left to remove it.")
                 .font(.system(size: 11)).foregroundStyle(.tertiary)

@@ -29,7 +29,7 @@ struct RunView: View {
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
             }
-            .background(AmbientBackground(primary: Theme.rest, secondary: Theme.accent))
+            .background(AmbientBackground(primary: Theme.blue, secondary: Theme.lime))
             .navigationTitle("Run")
             .fullScreenCover(isPresented: $showSession) {
                 SessionScreen(workout: sessionWorkout, cue: store.cue, countdownSeconds: store.countdownSeconds,
@@ -55,13 +55,13 @@ struct RunView: View {
                 SmallLabel(title: "Next run · phase \(step.phase) of 4")
                 Spacer()
                 Text("Step \(currentIndex + 1)/\(RunPlan.steps.count)")
-                    .font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(Theme.rest)
-                    .padding(.horizontal, 9).padding(.vertical, 5).glass(Theme.rest, radius: 12)
+                    .font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(Theme.blue)
+                    .padding(.horizontal, 9).padding(.vertical, 5).glass(Theme.blue, radius: 12)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(RunPlan.phaseNames[step.phase - 1]).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-                Text(step.title).font(.system(size: 32, weight: .heavy, design: .rounded))
-                Text(step.detail).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.rest)
+                Text(step.title).font(.system(size: 32, weight: .semibold, design: .rounded))
+                Text(step.detail).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.blue)
             }
             timelineBar(sessionWorkout)
             HStack(spacing: 14) {
@@ -72,10 +72,10 @@ struct RunView: View {
             Toggle(isOn: $store.stretchFirst) {
                 Label("Start with 10 min stretch", systemImage: "figure.flexibility").font(.system(size: 14, weight: .semibold))
             }.tint(Theme.stretch)
-            BigButton(title: "Start run", icon: "figure.run", color: Theme.rest) { showSession = true }
+            BigButton(title: "Start run", icon: "figure.run", color: Theme.blue) { showSession = true }
                 .accessibilityIdentifier("run.start")
         }
-        .padding(20).panel(radius: 30, tint: Theme.rest)
+        .padding(20).panel(radius: 30, tint: Theme.blue)
     }
 
     private func info(_ label: String, _ value: String) -> some View {
@@ -134,7 +134,7 @@ struct RunView: View {
     }
 
     private func verdictBanner(_ verdict: RunVerdict) -> some View {
-        let color: Color = verdict == .green ? Theme.success : (verdict == .orange ? Theme.ready : Theme.accent)
+        let color: Color = verdict == .green ? Theme.success : (verdict == .orange ? Theme.ready : Theme.red)
         return HStack(spacing: 12) {
             Image(systemName: verdict == .green ? "arrow.up.circle.fill" : (verdict == .orange ? "arrow.clockwise.circle.fill" : "arrow.down.circle.fill"))
                 .font(.system(size: 26)).foregroundStyle(color)
@@ -157,7 +157,7 @@ struct RunView: View {
             ForEach(1...4, id: \.self) { phase in
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Phase \(phase) · \(RunPlan.phaseNames[phase - 1])")
-                        .font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(.secondary)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
                         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 6)
                     ForEach(RunPlan.steps.filter { $0.phase == phase }) { item in
                         stepRow(item)
@@ -179,7 +179,7 @@ struct RunView: View {
             HStack(spacing: 12) {
                 Image(systemName: done ? "checkmark.circle.fill" : (isCurrent ? "play.circle.fill" : "circle"))
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(done ? Theme.success : (isCurrent ? Theme.rest : Color.secondary.opacity(0.5)))
+                    .foregroundStyle(done ? Theme.success : (isCurrent ? Theme.blue : Color.secondary.opacity(0.5)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title).font(.system(size: 15, weight: isCurrent ? .bold : .medium))
                         .foregroundStyle(done ? .secondary : .primary)
@@ -190,7 +190,7 @@ struct RunView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(isCurrent ? Theme.rest.opacity(0.12) : Color.clear)
+            .background(isCurrent ? Theme.blue.opacity(0.12) : Color.clear)
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }

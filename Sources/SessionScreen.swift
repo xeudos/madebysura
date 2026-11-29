@@ -134,7 +134,7 @@ struct SessionScreen: View {
         Image(systemName: "checkmark.circle.fill")
             .font(.system(size: 72, weight: .regular)).foregroundStyle(Theme.success)
             .symbolEffect(.bounce, value: session.finished)
-        Text("Session complete").font(.system(size: 30, weight: .heavy, design: .rounded))
+        Text("Session complete").font(.system(size: 30, weight: .semibold, design: .rounded))
         Text(clockText(Int(session.actualSeconds.rounded())))
             .font(Theme.numerals(60, weight: .heavy)).monospacedDigit()
         Text("Time trained").font(.subheadline).foregroundStyle(.secondary)
