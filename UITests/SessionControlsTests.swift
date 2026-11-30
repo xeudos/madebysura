@@ -31,6 +31,38 @@ final class SessionControlsTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["REST"].waitForExistence(timeout: 2))
         assertVisible(skip, in: app)
     }
+    // Exercise the real Run tab, rather than launching SessionScreen directly.
+    private func assertRunStarts(stretch: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let app = XCUIApplication()
+        app.launch()
+        let run = app.tabBars.buttons["Run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 10), file: file, line: line)
+        run.tap()
+        let start = app.buttons["run.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10), file: file, line: line)
+        XCTAssertTrue(app.staticTexts["5 × 1.5 min run"].exists, file: file, line: line)
+        let stretchToggle = app.switches["run.stretchFirst"]
+        XCTAssertTrue(stretchToggle.waitForExistence(timeout: 5), file: file, line: line)
+        if !stretchToggle.isHittable { app.swipeUp() }
+        if (stretchToggle.value as? String == "1") != stretch { stretchToggle.tap() }
+        if !start.isHittable { app.swipeUp() }
+        XCTAssertTrue(start.isHittable, file: file, line: line)
+        start.tap()
+        // Long run audio is rendered before playback starts.
+        let primary = app.buttons["session.primary"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 45), file: file, line: line)
+        XCTAssertTrue(primary.label.contains("Pause"), file: file, line: line)
+        if stretch {
+            XCTAssertTrue(app.buttons["session.skipStretch"].exists, file: file, line: line)
+        } else {
+            XCTAssertTrue(app.staticTexts["WARM UP"].exists, file: file, line: line)
+        }
+        app.terminate()
+    }
+
+    func testStartRunWithStretch() { assertRunStarts(stretch: true) }
+    func testStartRunWithoutStretch() { assertRunStarts(stretch: false) }
+
     func testControlsStayOnScreenWithLargeAccessibilityText() {
         let app = launch(largeText: true)
         assertVisible(app.buttons["session.skip"], in: app)

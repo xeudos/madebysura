@@ -92,6 +92,7 @@ struct BigButton: View {
             .frame(maxWidth: .infinity).padding(.vertical, 19)
             .foregroundStyle(scheme == .dark ? Color.black.opacity(0.85) : .white)
             .glassButton(color, radius: 22)
+            .contentShape(Rectangle())
         }.buttonStyle(PressStyle())
     }
 }

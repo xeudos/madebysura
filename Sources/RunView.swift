@@ -3,7 +3,13 @@ import SwiftUI
 /// The return-to-running plan: one "next run", pain-score check-ins and the full plan.
 struct RunView: View {
     @EnvironmentObject private var store: WorkoutStore
-    @State private var showSession = false
+    @State private var activeRun: RunLaunch?
+
+    private struct RunLaunch: Identifiable {
+        let id = UUID()
+        let stepID: String
+        let workout: Workout
+    }
     @State private var morning = PainCheck()
     @State private var verdict: RunVerdict?
     @State private var choosing: RunStep?
@@ -31,10 +37,6 @@ struct RunView: View {
             }
             .background(AmbientBackground(primary: Theme.blue, secondary: Theme.lime))
             .navigationTitle("Run")
-            .fullScreenCover(isPresented: $showSession) {
-                SessionScreen(workout: sessionWorkout, cue: store.cue, countdownSeconds: store.countdownSeconds,
-                              haptics: store.haptics, awake: store.keepAwake, runStepID: step.id)
-            }
             .confirmationDialog(choosing.map { "Make \"\($0.title)\" your next run?" } ?? "",
                                 isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
                                 titleVisibility: .visible) {
@@ -44,6 +46,11 @@ struct RunView: View {
                 }
                 Button("Cancel", role: .cancel) { choosing = nil }
             }
+        }
+        // Present from the stable navigation root, not the scrolling content.
+        .fullScreenCover(item: $activeRun) { launch in
+            SessionScreen(workout: launch.workout, cue: store.cue, countdownSeconds: store.countdownSeconds,
+                          haptics: store.haptics, awake: store.keepAwake, runStepID: launch.stepID)
         }
     }
 
@@ -72,8 +79,11 @@ struct RunView: View {
             Toggle(isOn: $store.stretchFirst) {
                 Label("Start with 10 min stretch", systemImage: "figure.flexibility").font(.system(size: 14, weight: .semibold))
             }.tint(Theme.stretch)
-            BigButton(title: "Start run", icon: "figure.run", color: Theme.blue) { showSession = true }
-                .accessibilityIdentifier("run.start")
+                .accessibilityIdentifier("run.stretchFirst")
+            BigButton(title: "Start run", icon: "figure.run", color: Theme.blue) {
+                activeRun = RunLaunch(stepID: step.id, workout: sessionWorkout)
+            }
+            .accessibilityIdentifier("run.start")
         }
         .padding(20).panel(radius: 30, tint: Theme.blue)
     }
