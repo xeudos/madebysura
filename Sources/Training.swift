@@ -46,7 +46,7 @@ struct Exercise: Codable, Identifiable, Equatable {
     var lbWeight: Double?
     var kind: WeightKind = .total
     var sets = 3
-    var reps = 10
+    var reps = 8
     /// Rest between sets in seconds.
     var rest: Int
     var increment = 2.5
@@ -58,7 +58,7 @@ struct Exercise: Codable, Identifiable, Equatable {
     var group: MuscleGroup?
 
     init(id: UUID = UUID(), name: String, weight: Double, lbWeight: Double? = nil, kind: WeightKind = .total,
-         sets: Int = 3, reps: Int = 10, rest: Int? = nil, increment: Double? = nil,
+         sets: Int = 3, reps: Int = 8, rest: Int? = nil, increment: Double? = nil,
          altName: String = "", altWeight: Double = 0, altKind: WeightKind = .total, group: MuscleGroup? = nil) {
         self.id = id; self.name = name; self.weight = weight; self.lbWeight = lbWeight; self.kind = kind
         self.sets = sets; self.reps = reps
@@ -79,7 +79,7 @@ struct Exercise: Codable, Identifiable, Equatable {
         lbWeight = try c.decodeIfPresent(Double.self, forKey: .lbWeight)
         kind = try c.decodeIfPresent(WeightKind.self, forKey: .kind) ?? .total
         sets = try c.decodeIfPresent(Int.self, forKey: .sets) ?? 3
-        reps = try c.decodeIfPresent(Int.self, forKey: .reps) ?? 10
+        reps = try c.decodeIfPresent(Int.self, forKey: .reps) ?? 8
         rest = try c.decodeIfPresent(Int.self, forKey: .rest) ?? Exercise.suggestedRest(reps: reps)
         increment = try c.decodeIfPresent(Double.self, forKey: .increment) ?? 2.5
         altName = try c.decodeIfPresent(String.self, forKey: .altName) ?? ""
@@ -197,7 +197,7 @@ struct PainCheck: Codable, Equatable {
     var worst: Int? { [lastInterval, rightAfter, onWaking, hourLater].compactMap { $0 }.max() }
 }
 
-enum LogKind: String, Codable { case gym, run }
+enum LogKind: String, Codable { case gym, run, timer }
 
 struct SessionLog: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -261,51 +261,52 @@ extension Routine {
     static var ankleRehab: [Exercise] {
         [
             Exercise(name: "Ankle inversion (cable)", weight: 7.5, sets: 3, reps: 8, rest: 45, increment: 1),
-            Exercise(name: "Single-leg calf raise", weight: 0, kind: .bodyweight, sets: 2, reps: 10, rest: 45)
+            Exercise(name: "Single-leg calf raise", weight: 0, kind: .bodyweight, sets: 2, reps: 8, rest: 45),
+            Exercise(name: "Single-leg squat", weight: 0, kind: .bodyweight, sets: 2, reps: 8, rest: 45)
         ]
     }
-    static let oldRehabNames: Set<String> = ["cable inversion", "ankle inversion (cable)", "single-leg calf raise"]
+    static let oldRehabNames: Set<String> = ["cable inversion", "ankle inversion (cable)", "single-leg calf raise", "single-leg squat"]
 
     static var starters: [Routine] {
         [
-            Routine(name: "A · Legs", subtitle: "Legs and glutes · no leg press for now", exercises: [
-                Exercise(name: "Leg extension", weight: 65, lbWeight: 55, reps: 10),
-                Exercise(name: "Lying hamstring curl", weight: 45, reps: 10),
-                Exercise(name: "Hip abduction", weight: 70, reps: 12),
-                Exercise(name: "Hip adduction", weight: 40, lbWeight: 25, reps: 12),
-                Exercise(name: "Glute bridge", weight: 10, kind: .added, reps: 10)
+            Routine(name: "A · Legs", subtitle: "Legs and glutes", exercises: [
+                Exercise(name: "Leg extension", weight: 65, lbWeight: 55, reps: 8),
+                Exercise(name: "Prone leg curl", weight: 40, reps: 8),
+                Exercise(name: "Hip abduction", weight: 70, reps: 8),
+                Exercise(name: "Hip adduction", weight: 40, lbWeight: 25, reps: 8),
+                Exercise(name: "Glute bridge", weight: 10, kind: .added, reps: 8)
             ], rehab: ankleRehab, symbol: "figure.strengthtraining.functional"),
             Routine(name: "B · Push", subtitle: "Chest, shoulders, triceps", exercises: [
                 Exercise(name: "Barbell bench press", weight: 35, reps: 8,
                          altName: "Chest press machine", altWeight: 50),
-                Exercise(name: "Incline dumbbell press", weight: 14, kind: .perHand, reps: 10),
-                Exercise(name: "Seated dumbbell press", weight: 10, kind: .perHand, reps: 10,
+                Exercise(name: "Incline dumbbell press", weight: 14, kind: .perHand, reps: 8),
+                Exercise(name: "Seated dumbbell press", weight: 10, kind: .perHand, reps: 8,
                          altName: "Neutral-grip seated press", altWeight: 8),
-                Exercise(name: "Lateral raise", weight: 6, kind: .perHand, reps: 12),
-                Exercise(name: "Pec fly machine", weight: 25, reps: 12),
-                Exercise(name: "Rope pushdown", weight: 22.5, reps: 12,
+                Exercise(name: "Lateral raise", weight: 6, kind: .perHand, reps: 8),
+                Exercise(name: "Pec fly machine", weight: 25, reps: 8),
+                Exercise(name: "Rope pushdown", weight: 22.5, reps: 8,
                          altName: "Arm extension machine", altWeight: 50)
             ], rehab: ankleRehab, symbol: "figure.strengthtraining.traditional"),
             Routine(name: "C · Pull", subtitle: "Back and biceps", exercises: [
-                Exercise(name: "Lat pulldown", weight: 60, reps: 10,
+                Exercise(name: "Lat pulldown", weight: 60, reps: 8,
                          altName: "Assisted pull-up", altWeight: 35, altKind: .assist),
-                Exercise(name: "Low row machine", weight: 65, reps: 10,
+                Exercise(name: "Low row machine", weight: 65, reps: 8,
                          altName: "Seated cable row", altWeight: 40),
-                Exercise(name: "Incline dumbbell row", weight: 18, kind: .perHand, reps: 10),
-                Exercise(name: "Seated rear delt fly", weight: 4, kind: .perHand, reps: 12),
-                Exercise(name: "Hammer curl", weight: 8, kind: .perHand, reps: 10,
+                Exercise(name: "Incline dumbbell row", weight: 18, kind: .perHand, reps: 8),
+                Exercise(name: "Seated rear delt fly", weight: 4, kind: .perHand, reps: 8),
+                Exercise(name: "Hammer curl", weight: 8, kind: .perHand, reps: 8,
                          altName: "Concentration curl", altWeight: 8, altKind: .perHand),
-                Exercise(name: "Cable face-away curl", weight: 20, reps: 10)
+                Exercise(name: "Cable face-away curl", weight: 20, reps: 8)
             ], rehab: ankleRehab, symbol: "figure.rower"),
             Routine(name: "Back day", subtitle: "Full back, no biceps", exercises: [
-                Exercise(name: "Lat pulldown", weight: 60, reps: 10),
+                Exercise(name: "Lat pulldown", weight: 60, reps: 8),
                 Exercise(name: "Assisted pull-up", weight: 35, kind: .assist, reps: 8),
-                Exercise(name: "Low row machine", weight: 65, reps: 10,
+                Exercise(name: "Low row machine", weight: 65, reps: 8,
                          altName: "Seated cable row", altWeight: 40),
-                Exercise(name: "Incline dumbbell row", weight: 18, kind: .perHand, reps: 10),
-                Exercise(name: "Upper back machine", weight: 45, reps: 12,
+                Exercise(name: "Incline dumbbell row", weight: 18, kind: .perHand, reps: 8),
+                Exercise(name: "Upper back machine", weight: 45, reps: 8,
                          altName: "Dumbbell shrug", altWeight: 14, altKind: .perHand),
-                Exercise(name: "Seated rear delt fly", weight: 4, kind: .perHand, reps: 12)
+                Exercise(name: "Seated rear delt fly", weight: 4, kind: .perHand, reps: 8)
             ], rehab: ankleRehab, symbol: "figure.climbing")
         ]
     }
@@ -331,9 +332,10 @@ extension Routine {
                 if let i = r.exercises.firstIndex(where: { $0.name.lowercased() == "leg extension" }), i > 0 {
                     r.exercises.insert(r.exercises.remove(at: i), at: 0)
                 }
-                r.subtitle = "Legs and glutes · no leg press for now"
+                r.subtitle = "Legs and glutes"
             }
             return r
         }
     }
 }
+

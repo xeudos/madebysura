@@ -43,12 +43,12 @@ final class TimelineTests: XCTestCase {
     func testExactBoundaries() {
         let w = Workout.simple(getReady: 3, work: 10, rest: 5, rounds: 2)
         let p = w.phases
-        XCTAssertEqual(TimelineSnapshot.at(0, phases: p).remaining, 3)
-        XCTAssertEqual(TimelineSnapshot.at(2.1, phases: p).remaining, 1)
-        XCTAssertEqual(TimelineSnapshot.at(3, phases: p).index, 1)
-        XCTAssertEqual(TimelineSnapshot.at(13, phases: p).index, 2)
-        XCTAssertEqual(TimelineSnapshot.at(18, phases: p).index, 3)
-        XCTAssertTrue(TimelineSnapshot.at(31, phases: p).finished)
+        XCTAssertEqual(TimelineSnapshot.at(0, phases: p).remaining, 5)
+        XCTAssertEqual(TimelineSnapshot.at(4.1, phases: p).remaining, 1)
+        XCTAssertEqual(TimelineSnapshot.at(5, phases: p).index, 1)
+        XCTAssertEqual(TimelineSnapshot.at(15, phases: p).index, 2)
+        XCTAssertEqual(TimelineSnapshot.at(20, phases: p).index, 3)
+        XCTAssertTrue(TimelineSnapshot.at(35, phases: p).finished)
         XCTAssertEqual(TimelineSnapshot.at(-5, phases: p).progress, 0)
     }
     func testValidationAndPersistence() throws {
@@ -129,7 +129,7 @@ final class TrainingModelTests: XCTestCase {
         let abduction = try XCTUnwrap(legs.exercises.first { $0.name == "Hip abduction" })
         XCTAssertEqual(abduction.weight(at: .lijnbaan), 70, "Falls back to the regular weight")
         for routine in routines {
-            XCTAssertEqual(routine.rehab.map(\.name), ["Ankle inversion (cable)", "Single-leg calf raise"])
+            XCTAssertEqual(routine.rehab.map(\.name), ["Ankle inversion (cable)", "Single-leg calf raise", "Single-leg squat"])
         }
         let bench = try XCTUnwrap(routines[1].exercises.first)
         XCTAssertEqual(bench.reps, 8)
@@ -256,9 +256,10 @@ final class RehabMigrationTests: XCTestCase {
         let migrated = Routine.migrateToAnkleRehab([old, pull])
         XCTAssertEqual(migrated[0].exercises.map(\.name), ["Leg extension", "Hip abduction"])
         XCTAssertEqual(migrated[0].exercises.first?.weight, 67.5)
-        XCTAssertEqual(migrated[0].rehab.map(\.name), ["Ankle inversion (cable)", "Single-leg calf raise"])
+        XCTAssertEqual(migrated[0].rehab.map(\.name), ["Ankle inversion (cable)", "Single-leg calf raise", "Single-leg squat"])
         XCTAssertEqual(migrated[0].rehab.first?.weight, 8.5, "Keeps your inversion weight")
         XCTAssertEqual(migrated[0].transition, 150)
-        XCTAssertEqual(migrated[1].rehab.map(\.name), ["Ankle inversion (cable)", "Single-leg calf raise"])
+        XCTAssertEqual(migrated[1].rehab.map(\.name), ["Ankle inversion (cable)", "Single-leg calf raise", "Single-leg squat"])
     }
 }
+

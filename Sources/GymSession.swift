@@ -11,6 +11,7 @@ final class GymSession: ObservableObject {
         case lift(item: Int, set: Int)
         /// Rest after finishing `set` of `item`.
         case rest(item: Int, set: Int)
+        case chooseNext(after: Int)
         case done
     }
 
@@ -48,7 +49,7 @@ final class GymSession: ObservableObject {
         self.title = title
         self.items = items
         self.gym = gym
-        self.getReady = max(0, getReady)
+        self.getReady = 5
         self.transition = max(0, transition)
         self.cue = cue
         self.countdownSeconds = countdownSeconds
@@ -67,7 +68,7 @@ final class GymSession: ObservableObject {
         case .getReady(let item, _), .lift(let item, _): return item
         case .rest(let item, let set):
             return set >= items[item].exercise.sets ? (item + 1 < items.count ? item + 1 : nil) : item
-        case .done: return nil
+        case .chooseNext, .done: return nil
         }
     }
     /// The exercise and set coming up (or being done right now).
@@ -75,7 +76,7 @@ final class GymSession: ObservableObject {
         switch step {
         case .getReady(let item, let set), .lift(let item, let set): return (item, set)
         case .rest(let item, let set): return nextSet(after: item, set: set)
-        case .done: return nil
+        case .chooseNext, .done: return nil
         }
     }
     var totalSets: Int { items.reduce(0) { $0 + max(1, $1.exercise.sets) } }
@@ -132,7 +133,7 @@ final class GymSession: ObservableObject {
     }
 
     func finishSet() {
-        guard case .lift(let item, let set) = step else { return }
+        guard running, case .lift(let item, let set) = step else { return }
         logs[item].name = name(item)
         logs[item].kind = items[item].exercise.displayKind(alternative: items[item].alternative)
         logs[item].sets.append(SetLog(reps: items[item].exercise.reps, weight: weight(item)))
@@ -149,14 +150,50 @@ final class GymSession: ObservableObject {
         case .rest(let item, let set):
             guide.pause()
             guard let next = nextSet(after: item, set: set) else { finish(); return }
-            enterGetReady(item: next.item, set: next.set, renderTrack: true)
+            advanceAfterRest(item: item, next: next)
         case .lift: finishSet()
-        case .done: break
+        case .chooseNext, .done: break
+        }
+    }
+
+    var isChoosing: Bool {
+        if case .chooseNext = step { return true }
+        return false
+    }
+
+    var remainingChoices: [Int] {
+        guard case .chooseNext(let previous) = step else { return [] }
+        return Array(items.indices.dropFirst(previous + 1))
+    }
+
+    func chooseNext(_ index: Int) {
+        guard case .chooseNext(let previous) = step, remainingChoices.contains(index) else { return }
+        let item = items.remove(at: index)
+        let entry = logs.remove(at: index)
+        items.insert(item, at: previous + 1)
+        logs.insert(entry, at: previous + 1)
+        enterGetReady(item: previous + 1, set: 1, renderTrack: true)
+    }
+
+    private var restLeadsToSet: Bool {
+        if case .rest(let item, let set) = step { return set < items[item].exercise.sets }
+        return false
+    }
+
+    private func advanceAfterRest(item: Int, next: (item: Int, set: Int)) {
+        if next.item == item {
+            enterGetReady(item: next.item, set: next.set, renderTrack: true)
+        } else {
+            guide.pause()
+            running = false
+            stepStart = nil
+            UIApplication.shared.isIdleTimerDisabled = false
+            step = .chooseNext(after: item)
         }
     }
 
     func pause() {
-        guard isTimed, running, let stepStart else { return }
+        guard running, let stepStart else { return }
         carried += Date().timeIntervalSince(stepStart)
         self.stepStart = nil
         running = false
@@ -164,10 +201,10 @@ final class GymSession: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
     }
     func resume() {
-        guard isTimed, !running else { return }
+        guard started, step != .done, !isChoosing, !running else { return }
         stepStart = Date()
         running = true
-        guide.play(at: trackOffset + carried)
+        if isTimed { guide.play(at: trackOffset + carried) }
         UIApplication.shared.isIdleTimerDisabled = awake
     }
     func toggle() { running ? pause() : resume() }
@@ -180,7 +217,7 @@ final class GymSession: ObservableObject {
         let left = Int((Double(stepDuration) - elapsedInStep).rounded(.up))
         let current = step
         Task { @MainActor in
-            await self.renderTrack(restSeconds: max(1, left), includeGetReady: true)
+            await self.renderTrack(restSeconds: max(1, left), includeGetReady: self.restLeadsToSet)
             guard self.step == current else { return }
             self.trackOffset = -self.elapsedInStep
             if self.running { self.guide.play(at: 0) }
@@ -250,8 +287,7 @@ final class GymSession: ObservableObject {
     private func enterGetReady(item: Int, set: Int, renderTrack: Bool) {
         guard getReady > 0 else { enterLift(item: item, set: set, playTone: renderTrack); return }
         beginStep(.getReady(item: item, set: set), duration: getReady)
-        let label = set == 1 ? name(item) : "\(name(item)), set \(set)"
-        guide.say("Get ready. Up next: \(label)")
+        guide.pause()
         if renderTrack {
             trackOffset = 0
             let current = step
@@ -280,7 +316,7 @@ final class GymSession: ObservableObject {
         guide.say("Rest. \(spokenDuration(seconds)).")
         let current = step
         Task { @MainActor in
-            await self.renderTrack(restSeconds: max(1, seconds), includeGetReady: true)
+            await self.renderTrack(restSeconds: max(1, seconds), includeGetReady: self.restLeadsToSet)
             guard self.step == current, self.running else { return }
             self.guide.play(at: self.elapsedInStep)
         }
@@ -303,7 +339,7 @@ final class GymSession: ObservableObject {
         stepStart = nil
         timer?.invalidate()
         timer = nil
-        guide.pause()
+        guide.stop(deactivate: false)
         guide.say("Session complete. Well done!")
         if haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         UIApplication.shared.isIdleTimerDisabled = false
@@ -333,6 +369,7 @@ final class GymSession: ObservableObject {
     func refresh() { tick() }
 
     private func tick() {
+        guard running else { return }
         switch step {
         case .lift:
             liftSeconds = Int(elapsedInStep)
@@ -347,12 +384,9 @@ final class GymSession: ObservableObject {
             countdownCue()
             if left <= 0 {
                 guard let next = nextSet(after: item, set: set) else { finish(); return }
-                // The rendered track simply carries on into Get ready.
-                let offset = trackOffset + Double(stepDuration)
-                enterGetReady(item: next.item, set: next.set, renderTrack: false)
-                trackOffset = offset
+                advanceAfterRest(item: item, next: next)
             }
-        case .done:
+        case .chooseNext, .done:
             break
         }
     }
@@ -364,7 +398,8 @@ final class GymSession: ObservableObject {
         let key = "\(remaining)"
         guard key != lastCue else { return }
         lastCue = key
-        if cue == .voice { guide.say("\(remaining)") }
+        if cue == .voice, case .rest = step { guide.say("\(remaining)") }
         buzz(.light)
     }
 }
+

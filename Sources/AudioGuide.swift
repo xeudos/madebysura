@@ -6,6 +6,7 @@ final class AudioGuide {
     private var player: AVAudioPlayer?
     private let speech = AVSpeechSynthesizer()
     private var trackURL: URL?
+    private var renderGeneration = 0
     var mode: CueMode = .voice
     var countdownSeconds = 3
 
@@ -13,10 +14,15 @@ final class AudioGuide {
     func prepare(phases: [WorkoutPhase], finalTone: Bool = true) async throws {
         stop(deactivate: false)
         guard mode != .off else { return }
+        let generation = renderGeneration
         let countdown = countdownSeconds
         let url = try await Task.detached(priority: .userInitiated) {
             try Self.makeTrack(phases: phases, countdownSeconds: countdown, finalTone: finalTone)
         }.value
+        guard generation == renderGeneration, !Task.isCancelled else {
+            try? FileManager.default.removeItem(at: url)
+            throw CancellationError()
+        }
         trackURL = url
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
@@ -31,9 +37,11 @@ final class AudioGuide {
         player?.currentTime = elapsed
         player?.play()
     }
+    func silenceSpeech() { speech.stopSpeaking(at: .immediate) }
     func pause() {
         player?.pause()
-        speech.stopSpeaking(at: .immediate)
+        tonePlayer?.stop()
+        silenceSpeech()
     }
     func say(_ text: String) {
         guard mode == .voice else { return }
@@ -45,7 +53,9 @@ final class AudioGuide {
         speech.speak(utterance)
     }
     func stop(deactivate: Bool = true) {
+        renderGeneration += 1
         player?.stop()
+        tonePlayer?.stop()
         player = nil
         if deactivate { speech.stopSpeaking(at: .immediate) }
         if let trackURL { try? FileManager.default.removeItem(at: trackURL) }
@@ -96,6 +106,7 @@ final class AudioGuide {
         var tones: [Tone] = []
         var elapsed = 0
         for (index, phase) in phases.enumerated() {
+            if phase.exerciseID != nil { elapsed += phase.duration; continue }
             let lead = CountdownSchedule.lead(for: phases, index: index, warning: countdownSeconds)
             let frequency: Double
             switch phase.kind {
@@ -161,3 +172,4 @@ final class AudioGuide {
         }
     }
 }
+

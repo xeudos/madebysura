@@ -9,8 +9,8 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGNING_ALLOWED: NO
-    MARKETING_VERSION: "3.1.1"
-    CURRENT_PROJECT_VERSION: "13"
+    MARKETING_VERSION: "3.2.0"
+    CURRENT_PROJECT_VERSION: "14"
 targets:
   Interval:
     type: application
@@ -23,8 +23,8 @@ targets:
       path: Resources/Info.plist
       properties:
         CFBundleDisplayName: Interval
-        CFBundleShortVersionString: "3.1.1"
-        CFBundleVersion: "13"
+        CFBundleShortVersionString: "3.2.0"
+        CFBundleVersion: "14"
         UILaunchScreen: {}
         CFBundleURLTypes:
           - CFBundleURLSchemes: [interval]
@@ -76,3 +76,4 @@ schemes:
         IntervalUITests: [test]
     test:
       targets: [IntervalTests, IntervalUITests]
+

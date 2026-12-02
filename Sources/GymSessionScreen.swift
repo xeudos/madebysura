@@ -8,6 +8,7 @@ struct GymSessionScreen: View {
     @State private var confirmEnd = false
     @State private var applied: Set<UUID> = []
     @State private var saved = false
+    @State private var excludedFromLog: Set<UUID> = []
     @State private var stretching: Bool
     private let cue: CueMode
     private let countdownSeconds: Int
@@ -27,6 +28,7 @@ struct GymSessionScreen: View {
         case .getReady: return Theme.ready
         case .lift: return Theme.work
         case .rest: return Theme.rest
+        case .chooseNext: return Theme.accent
         case .done: return Theme.success
         }
     }
@@ -51,7 +53,7 @@ struct GymSessionScreen: View {
                     case .getReady(let item, let set):
                         PhasePill(title: "Get ready", color: color, icon: "hourglass")
                         ring(compact: compact, width: geometry.size.width) {
-                            countdownLabel(subtitle: set == 1 ? "First set" : "Set \(set)")
+                            countdownLabel(subtitle: session.running ? "Set \(set)" : "Paused")
                         }
                         exerciseCard(item: item, set: set, title: "Up next")
                     case .lift(let item, let set):
@@ -63,8 +65,13 @@ struct GymSessionScreen: View {
                             countdownLabel(subtitle: session.running ? "Breathe" : "Paused")
                         }
                         repsCard(item: item, set: set)
-                        if let next = session.upcoming {
+                        if let next = session.upcoming, next.item == item {
                             exerciseCard(item: next.item, set: next.set, title: next.item == item ? "Next set" : "Next exercise")
+                        }
+                    case .chooseNext:
+                        SmallLabel(title: "Choose your next exercise")
+                        ForEach(session.remainingChoices, id: \.self) { index in
+                            GlassButton(title: session.name(index), icon: "arrow.right") { session.chooseNext(index) }
                         }
                     case .done:
                         summary
@@ -192,7 +199,7 @@ struct GymSessionScreen: View {
                 Text(session.name(item))
                     .font(.system(size: compact ? 30 : 36, weight: .semibold, design: .rounded))
                     .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
-                Text("\(exercise.reps) reps").font(Theme.numerals(compact ? 52 : 64, weight: .heavy))
+                Text(session.items[item].isRehab && (exercise.name.contains("inversion") || exercise.name.contains("Single-leg")) ? "\(exercise.reps) per side" : "\(exercise.reps) reps").font(Theme.numerals(compact ? 52 : 64, weight: .heavy))
                     .foregroundStyle(color)
                 Text("Keep 1–2 reps in reserve").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
             }
@@ -273,12 +280,18 @@ struct GymSessionScreen: View {
                 }.padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
             }
             VStack(alignment: .leading, spacing: 14) {
-                SmallLabel(title: "Your sets · tap a number to correct it")
+                SmallLabel(title: "Select exercises to save · tap reps to edit")
                 ForEach(Array(session.logs.enumerated()), id: \.offset) { index, entry in
                     if !entry.sets.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text(entry.name).font(.system(size: 14, weight: .semibold))
+                                Button {
+                                    if excludedFromLog.contains(entry.exerciseID) { excludedFromLog.remove(entry.exerciseID) }
+                                    else { excludedFromLog.insert(entry.exerciseID) }
+                                } label: {
+                                    Label(entry.name, systemImage: excludedFromLog.contains(entry.exerciseID) ? "circle" : "checkmark.circle.fill")
+                                        .font(.system(size: 14, weight: .semibold))
+                                }.buttonStyle(.plain)
                                 Spacer()
                                 Text(entry.kind.format(entry.topWeight)).font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(.secondary)
@@ -321,8 +334,13 @@ struct GymSessionScreen: View {
         VStack(spacing: 10) {
             switch session.step {
             case .lift:
-                BigButton(title: "Set done", icon: "checkmark", color: color) { session.finishSet() }
-                    .accessibilityIdentifier("gym.setDone")
+                HStack(spacing: 12) {
+                    BigButton(title: "Set done", icon: "checkmark", color: color) { session.finishSet() }
+                        .disabled(!session.running)
+                        .accessibilityIdentifier("gym.setDone")
+                    GlassButton(title: session.running ? "Pause" : "Resume",
+                                icon: session.running ? "pause.fill" : "play.fill") { session.toggle() }
+                }
             case .getReady, .rest:
                 if isResting {
                     Button { session.extendRest(by: 30) } label: {
@@ -336,6 +354,8 @@ struct GymSessionScreen: View {
                     GlassButton(title: "Skip", icon: "forward.end.fill") { session.skip() }
                         .accessibilityIdentifier("gym.skip")
                 }
+            case .chooseNext:
+                GlassButton(title: "Finish and review", icon: "checkmark") { session.finishEarly() }
             case .done:
                 BigButton(title: "Save to log", icon: "square.and.arrow.down", color: Theme.success) { close(save: true) }
             }
@@ -347,10 +367,11 @@ struct GymSessionScreen: View {
     private func close(save: Bool) {
         if save, !saved, var log = session.log, !log.exercises.isEmpty {
             saved = true
-            log.exercises = session.logs.filter { !$0.sets.isEmpty }
-            store.add(log)
+            log.exercises = session.logs.filter { !$0.sets.isEmpty && !excludedFromLog.contains($0.exerciseID) }
+            if !log.exercises.isEmpty { store.add(log) }
         }
         session.end()
         dismiss()
     }
 }
+

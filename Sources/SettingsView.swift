@@ -34,13 +34,7 @@ struct SettingsView: View {
                 }.listRowBackground(Color.clear.background(.ultraThinMaterial))
 
                 Section {
-                    Stepper(value: $store.gymGetReady, in: 0...30, step: 5) {
-                        HStack {
-                            Text("Get ready before each set")
-                            Spacer()
-                            Text(store.gymGetReady == 0 ? "Off" : "\(store.gymGetReady) s").foregroundStyle(.secondary)
-                        }
-                    }
+                    LabeledContent("Get ready before each set", value: "5 s")
                     Toggle("Start gym and runs with a 10 min stretch", isOn: $store.stretchFirst)
                     Picker("Gym", selection: $store.gym) {
                         ForEach(GymLocation.allCases) { Text($0.rawValue).tag($0) }
@@ -63,7 +57,7 @@ struct SettingsView: View {
                             .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Interval").font(.system(size: 17, weight: .semibold))
-                            Text("Made by Sura · 3.1.0").font(.caption).foregroundStyle(.secondary)
+                            Text("Made by Sura · 3.2.0").font(.caption).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 6)
                 } footer: { Text("Your favorites, routines and log stay on this device. No account, ads, or subscriptions.") }
@@ -75,3 +69,4 @@ struct SettingsView: View {
         }
     }
 }
+

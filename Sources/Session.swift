@@ -15,6 +15,9 @@ final class WorkoutSession: ObservableObject {
     @Published var error: String?
     @Published private(set) var actualSeconds: Double = 0
 
+    @Published private(set) var waitingForExercise = false
+    @Published private(set) var completedExercises: [ExerciseLog] = []
+    private var exerciseStarted: ContinuousClock.Instant?
     private var timer: Timer?
     private var beganAt: ContinuousClock.Instant?
     private var carried = 0.0
@@ -63,13 +66,14 @@ final class WorkoutSession: ObservableObject {
         resume()
     }
     func resume() {
-        guard !finished, !preparing, !running else { return }
+        guard !finished, !preparing, !running, !waitingForExercise else { return }
         beganAt = .now
         accountedAt = carried
         running = true
         UIApplication.shared.isIdleTimerDisabled = awake
         guide.play(at: carried)
         update()
+        guard running else { return }
         let newTimer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.update() }
         }
@@ -79,7 +83,7 @@ final class WorkoutSession: ObservableObject {
     func pause() {
         guard running else { return }
         update()
-        if finished { return }
+        if finished || waitingForExercise { return }
         carried = elapsed
         beganAt = nil
         running = false
@@ -96,6 +100,9 @@ final class WorkoutSession: ObservableObject {
         guard !finished, !preparing else { return }
         if running { update() }
         guard !finished else { return }
+        let wasWaiting = waitingForExercise
+        waitingForExercise = false
+        exerciseStarted = nil
         carried = Double(phases.prefix(snapshot.index + 1).reduce(0) { $0 + $1.duration })
         accountedAt = carried
         if running {
@@ -103,8 +110,38 @@ final class WorkoutSession: ObservableObject {
             guide.play(at: carried)
         }
         lastCue = ""
-        update()
+        if wasWaiting { resume() } else { update() }
     }
+
+    func finishExercise() {
+        guard waitingForExercise, let phase, let id = phase.exerciseID else { return }
+        if let exerciseStarted {
+            actualSeconds += Double(exerciseStarted.duration(to: .now).components.seconds)
+        }
+        let set = SetLog(reps: 8, weight: 0)
+        if let index = completedExercises.firstIndex(where: { $0.exerciseID == id }) {
+            completedExercises[index].sets.append(set)
+        } else {
+            completedExercises.append(ExerciseLog(exerciseID: id, name: phase.name, kind: .bodyweight, sets: [set]))
+        }
+        skip()
+    }
+
+    private func waitForExercise(at index: Int, elapsed: Double) {
+        let start = Double(phases.prefix(index).reduce(0) { $0 + $1.duration })
+        if running { actualSeconds += max(0, min(elapsed, start) - accountedAt) }
+        carried = start
+        accountedAt = start
+        beganAt = nil
+        snapshot = .at(start, phases: phases)
+        waitingForExercise = true
+        exerciseStarted = .now
+        running = false
+        timer?.invalidate()
+        timer = nil
+        guide.pause()
+    }
+
     /// Jumps past the whole stretch block in one tap.
     func skipStretch() {
         guard !finished, !preparing, phase?.isStretch == true else { return }
@@ -120,7 +157,7 @@ final class WorkoutSession: ObservableObject {
     }
     var inStretch: Bool { phase?.isStretch == true }
     func restartInterval() {
-        guard !preparing, !finished else { return }
+        guard !preparing, !finished, !waitingForExercise else { return }
         if running { update() }
         guard !finished else { return }
         carried = Double(phases.prefix(snapshot.index).reduce(0) { $0 + $1.duration })
@@ -131,13 +168,23 @@ final class WorkoutSession: ObservableObject {
     }
     func refresh() { if running { update() } }
     private func update() {
+        guard !waitingForExercise, !finished else { return }
         let time = elapsed
+        let upcoming = TimelineSnapshot.at(time, phases: phases)
+        let first = min(snapshot.index, upcoming.index)
+        if let index = (first...upcoming.index).first(where: {
+            phases.indices.contains($0) && phases[$0].exerciseID != nil &&
+            Double(phases.prefix($0).reduce(0) { $0 + $1.duration }) >= accountedAt
+        }) {
+            waitForExercise(at: index, elapsed: time)
+            return
+        }
         if running {
             actualSeconds += max(0, min(time, Double(workout.totalDuration)) - accountedAt)
             accountedAt = min(time, Double(workout.totalDuration))
         }
         let previous = snapshot
-        snapshot = .at(time, phases: phases)
+        snapshot = upcoming
         if snapshot.finished {
             finished = true
             running = false
@@ -154,7 +201,7 @@ final class WorkoutSession: ObservableObject {
                 case .work:
                     guide.say(workout.rounds > 1 ? "\(phase.name). Round \(phase.round) of \(workout.rounds)." : phase.name)
                 case .prepare:
-                    guide.say("Get ready. \(phase.name)")
+                    guide.silenceSpeech()
                 default:
                     guide.say(phase.name)
                 }
@@ -166,7 +213,7 @@ final class WorkoutSession: ObservableObject {
                         && snapshot.remaining > 0 && snapshot.remaining < phase.duration {
                 let key = "\(snapshot.index)-\(snapshot.remaining)"
                 if key != lastCue {
-                    if cue == .voice { guide.say("\(snapshot.remaining)") }
+                    if cue == .voice && phase.kind != .prepare { guide.say("\(snapshot.remaining)") }
                     if haptics && UIApplication.shared.applicationState == .active {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
                     }
@@ -185,3 +232,4 @@ final class WorkoutSession: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
     }
 }
+

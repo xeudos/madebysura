@@ -104,6 +104,10 @@ final class GymSessionTests: XCTestCase {
             XCTAssertEqual(session.step, .getReady(item: 0, set: 1))
             session.skip()
             XCTAssertEqual(session.step, .lift(item: 0, set: 1))
+            session.pause()
+            session.finishSet()
+            XCTAssertEqual(session.doneSets, 0)
+            session.resume()
             session.changeWeight(0, by: 2.5)
             session.finishSet()
             XCTAssertEqual(session.step, .rest(item: 0, set: 1))
@@ -115,7 +119,13 @@ final class GymSessionTests: XCTestCase {
             session.finishSet()
             XCTAssertEqual(session.step, .rest(item: 0, set: 2))
             XCTAssertEqual(session.stepDuration, 120, "Switching exercise uses the longer rest")
-            session.skip(); session.skip()
+            session.pause()
+            XCTAssertFalse(session.running)
+            session.resume()
+            session.skip()
+            XCTAssertEqual(session.step, .chooseNext(after: 0))
+            session.chooseNext(1)
+            session.skip()
             XCTAssertEqual(session.step, .lift(item: 1, set: 1))
             session.finishSet()
             XCTAssertEqual(session.step, .done)
@@ -182,5 +192,24 @@ final class StretchAndRunStoreTests: XCTestCase {
             XCTAssertEqual(store.routines.first?.exercises.count, 5)
             XCTAssertNotEqual(new.name, "Leg press")
         }
+    }
+}
+
+
+final class UntimedExerciseTests: XCTestCase {
+    @MainActor
+    func testExerciseWaitsForManualCompletionAndLogsOneSet() async {
+        let workout = Workout(loop: [TimerBlock(.exercise, name: "Squats"), TimerBlock(.work, 30)], rounds: 1)
+        let session = WorkoutSession(workout: workout, cue: .off, countdownSeconds: 3, haptics: false, awake: false)
+        await session.start()
+        XCTAssertTrue(session.waitingForExercise)
+        XCTAssertFalse(session.running)
+        session.refresh()
+        XCTAssertEqual(session.phase?.name, "Squats")
+        session.finishExercise()
+        XCTAssertTrue(session.running)
+        XCTAssertEqual(session.snapshot.index, 1)
+        XCTAssertEqual(session.completedExercises.first?.sets.map(\.reps), [8])
+        session.end()
     }
 }

@@ -102,7 +102,7 @@ struct TimerHome: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                BigButton(title: "Start · \(clockText(store.draft.totalDuration))") { showSession = true }
+                BigButton(title: store.draft.timedDuration == 0 ? "Start" : "Start · \(clockText(store.draft.timedDuration))") { showSession = true }
                     .disabled(store.draft.validationMessage != nil)
                     .opacity(store.draft.validationMessage == nil ? 1 : 0.45)
                     .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
@@ -138,10 +138,10 @@ struct TimerHome: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     SmallLabel(title: "Total time")
-                    Text(clockText(store.draft.totalDuration))
+                    Text(clockText(store.draft.timedDuration))
                         .font(Theme.numerals(46, weight: .heavy)).tracking(-1.5).monospacedDigit()
                         .contentTransition(.numericText())
-                        .animation(.snappy, value: store.draft.totalDuration)
+                        .animation(.snappy, value: store.draft.timedDuration)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 8) {
@@ -184,8 +184,10 @@ struct TimerHome: View {
                     .glass(color, radius: 14)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(block.label).font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary).lineLimit(1)
-                    if block.kind == .stretch {
-                        Text("\(block.count) × \(clockText(block.seconds)) · \(block.gap) s to switch")
+                    if block.kind == .exercise {
+                        Text("8 reps · advance manually")
+                    } else if block.kind == .stretch {
+                        Text("\(block.count) × \(clockText(block.kind == .getReady ? 5 : block.seconds)) · \(block.gap) s to switch")
                             .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                     } else if !block.name.isEmpty {
                         Text(block.kind.title).font(.system(size: 11, weight: .medium)).foregroundStyle(color)
@@ -279,11 +281,16 @@ struct BlockEditor: View {
                         TextField("Name (optional), e.g. Squats", text: $block.name)
                     }
                 }
-                Section {
-                    DurationWheel(value: $block.seconds, minimum: 1,
-                                  maximum: block.kind == .getReady ? 30 : 3600)
-                        .frame(height: 150)
-                } header: { Text(block.kind == .stretch ? "Each stretch" : "Length") }
+                if block.kind == .exercise {
+                    LabeledContent("Reps", value: "8")
+                } else if block.kind == .getReady {
+                    LabeledContent("Length", value: "5 s")
+                } else {
+                    Section {
+                        DurationWheel(value: $block.seconds, minimum: 1, maximum: 3600)
+                            .frame(height: 150)
+                    } header: { Text(block.kind == .stretch ? "Each stretch" : "Length") }
+                }
                 if block.kind == .stretch {
                     Section {
                         Stepper("Stretches: \(block.count)", value: $block.count, in: 1...20)
@@ -322,3 +329,4 @@ struct DurationWheel: View {
         }.pickerStyle(.wheel)
     }
 }
+

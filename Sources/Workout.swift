@@ -17,11 +17,12 @@ enum PhaseKind: String, Codable {
 
 /// One card in the timer builder.
 enum BlockKind: String, Codable, CaseIterable, Identifiable {
-    case getReady, work, rest, warmup, cooldown, stretch
+    case getReady, work, rest, warmup, cooldown, stretch, exercise
     var id: String { rawValue }
     var title: String {
         switch self {
         case .getReady: return "Get ready"
+        case .exercise: return "Exercise (untimed)"
         case .work: return "Work"
         case .rest: return "Rest"
         case .warmup: return "Warm up"
@@ -32,7 +33,7 @@ enum BlockKind: String, Codable, CaseIterable, Identifiable {
     var phase: PhaseKind {
         switch self {
         case .getReady: return .prepare
-        case .work: return .work
+        case .work, .exercise: return .work
         case .rest: return .rest
         case .warmup: return .warmup
         case .cooldown: return .cooldown
@@ -42,6 +43,7 @@ enum BlockKind: String, Codable, CaseIterable, Identifiable {
     var defaultSeconds: Int {
         switch self {
         case .getReady: return 5
+        case .exercise: return 1
         case .work: return 30
         case .rest: return 15
         case .warmup, .cooldown: return 300
@@ -72,7 +74,9 @@ struct TimerBlock: Codable, Identifiable, Equatable {
     }
     /// Total length of this block once expanded.
     var duration: Int {
-        kind == .stretch ? max(1, count) * seconds + max(0, count - 1) * gap : seconds
+        if kind == .exercise { return 0 }
+        if kind == .getReady { return 5 }
+        return kind == .stretch ? max(1, count) * seconds + max(0, count - 1) * gap : seconds
     }
 
     static var stretch: TimerBlock { TimerBlock(.stretch, 60, count: 10, gap: 5) }
@@ -193,8 +197,8 @@ struct Workout: Codable, Identifiable, Equatable {
     }
 
     var validationMessage: String? {
-        guard loop.contains(where: { $0.kind != .getReady && $0.seconds > 0 }) else {
-            return "Add at least one Work or Rest block to the loop."
+        guard loop.contains(where: { ($0.kind != .getReady && $0.seconds > 0) || $0.kind == .exercise }) else {
+            return "Add at least one Work, Rest or Exercise block to the loop."
         }
         let all = before + loop + after
         guard all.allSatisfy({ (0...3600).contains($0.seconds) }) else { return "Each block must be under 60 minutes." }
@@ -204,12 +208,13 @@ struct Workout: Codable, Identifiable, Equatable {
         return nil
     }
     var totalDuration: Int { phases.reduce(0) { $0 + $1.duration } }
-    var workDuration: Int { phases.filter { $0.kind == .work }.reduce(0) { $0 + $1.duration } }
+    var timedDuration: Int { phases.filter { $0.exerciseID == nil }.reduce(0) { $0 + $1.duration } }
+    var workDuration: Int { phases.filter { $0.kind == .work && $0.exerciseID == nil }.reduce(0) { $0 + $1.duration } }
 
     var phases: [WorkoutPhase] {
         var result: [WorkoutPhase] = []
         func add(_ blocks: [TimerBlock], round: Int, following: [TimerBlock]) {
-            for (index, block) in blocks.enumerated() where block.seconds > 0 {
+            for (index, block) in blocks.enumerated() where block.seconds > 0 || block.kind == .exercise {
                 if block.kind == .stretch {
                     for n in 0..<max(1, block.count) {
                         if n > 0 && block.gap > 0 {
@@ -224,10 +229,12 @@ struct Workout: Codable, Identifiable, Equatable {
                 var name = block.label
                 if block.kind == .getReady {
                     let upcoming = Array(blocks.dropFirst(index + 1)) + following
-                    let next = upcoming.first { $0.kind != .getReady && $0.seconds > 0 }
+                    let next = upcoming.first { ($0.kind != .getReady && $0.seconds > 0) || $0.kind == .exercise }
                     name = next.map { "Up next: \($0.kind == .stretch ? "Stretch" : $0.label)" } ?? "Get ready"
                 }
-                result.append(WorkoutPhase(kind: block.kind.phase, duration: block.seconds, round: round, set: 0, name: name))
+                let duration = block.kind == .exercise ? 1 : block.duration
+                result.append(WorkoutPhase(kind: block.kind.phase, duration: duration, round: round, set: 0,
+                                           name: name, exerciseID: block.kind == .exercise ? block.id : nil))
             }
         }
         let total = max(1, rounds)
@@ -266,6 +273,7 @@ struct WorkoutPhase: Equatable {
     let set: Int
     let name: String
     var isStretch = false
+    var exerciseID: UUID? = nil
 }
 
 struct TimelineSnapshot: Equatable {
@@ -335,3 +343,4 @@ enum CountdownSchedule {
         return Array(stride(from: count, through: 1, by: -1))
     }
 }
+

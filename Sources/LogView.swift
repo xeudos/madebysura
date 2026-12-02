@@ -108,7 +108,7 @@ struct LogView: View {
                         Spacer()
                         Text(minutesText(log.duration)).font(Theme.numerals(14, weight: .bold)).foregroundStyle(.secondary)
                     }
-                    if log.kind == .gym {
+                    if log.kind != .run {
                         ForEach(log.exercises) { entry in
                             HStack {
                                 Text(entry.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
@@ -266,3 +266,4 @@ private struct PainEditor: View {
         }
     }
 }
+

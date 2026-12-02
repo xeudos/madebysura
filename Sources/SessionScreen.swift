@@ -9,6 +9,7 @@ struct SessionScreen: View {
     @State private var pain = PainCheck()
     @State private var logged = false
     @State private var completed = false
+    @State private var excludedExercises: Set<UUID> = []
     private let runStepID: String?
     /// When set, the screen hands over instead of showing "Session complete" (e.g. stretch before the gym).
     private let onComplete: (() -> Void)?
@@ -40,6 +41,10 @@ struct SessionScreen: View {
                         Text("Preparing your timer…").font(.subheadline).foregroundStyle(.secondary)
                     } else if session.finished {
                         finishedView
+                    } else if session.waitingForExercise {
+                        PhasePill(title: "Exercise", color: color, icon: "dumbbell")
+                        Text(session.phase?.name ?? "Exercise").font(.largeTitle.bold())
+                        Text("8 reps · Tap Exercise done when finished").foregroundStyle(.secondary)
                     } else {
                         PhasePill(title: kind.title, color: color, icon: Theme.icon(kind))
                         ProgressRing(progress: session.snapshot.phaseProgress, color: color, lineWidth: compact ? 12 : 16) {
@@ -66,7 +71,7 @@ struct SessionScreen: View {
                             } else {
                                 metric("\(min(session.workout.rounds, max(1, session.phase?.round ?? 1)))/\(session.workout.rounds)", label: "Round")
                             }
-                            metric(clockText(session.snapshot.totalRemaining), label: "Left")
+                            metric(clockText(session.snapshot.totalRemaining - session.phases.dropFirst(session.snapshot.index).filter { $0.exerciseID != nil }.count), label: "Timed left")
                         }
                         SwiftUI.ProgressView(value: session.snapshot.progress).tint(color)
                             .padding(.horizontal, 4)
@@ -80,7 +85,7 @@ struct SessionScreen: View {
                                     Text(next.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                                 }
                                 Spacer()
-                                Text(clockText(next.duration)).font(Theme.numerals(16, weight: .semibold))
+                                Text(next.exerciseID == nil ? clockText(next.duration) : "Untimed").font(Theme.numerals(16, weight: .semibold))
                                     .monospacedDigit().foregroundStyle(.secondary)
                             }.padding(14).panel(radius: 20)
                         }
@@ -138,6 +143,20 @@ struct SessionScreen: View {
         Text(clockText(Int(session.actualSeconds.rounded())))
             .font(Theme.numerals(60, weight: .heavy)).monospacedDigit()
         Text("Time trained").font(.subheadline).foregroundStyle(.secondary)
+        if !session.completedExercises.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                SmallLabel(title: "Select exercises to save")
+                ForEach(session.completedExercises) { entry in
+                    Button {
+                        if excludedExercises.contains(entry.exerciseID) { excludedExercises.remove(entry.exerciseID) }
+                        else { excludedExercises.insert(entry.exerciseID) }
+                    } label: {
+                        Label("\(entry.name) · \(entry.sets.count) × 8",
+                              systemImage: excludedExercises.contains(entry.exerciseID) ? "circle" : "checkmark.circle.fill")
+                    }.buttonStyle(.plain)
+                }
+            }.padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
+        }
         if session.workout.trackPain {
             VStack(alignment: .leading, spacing: 16) {
                 SmallLabel(title: "How did it feel? (0–10)")
@@ -152,8 +171,13 @@ struct SessionScreen: View {
     private var controls: some View {
         VStack(spacing: 10) {
             if session.finished {
-                BigButton(title: session.workout.trackPain ? "Save and close" : "Done", icon: "checkmark",
+                BigButton(title: session.workout.trackPain || !session.completedExercises.isEmpty ? "Save and close" : "Done", icon: "checkmark",
                           color: Theme.success) { close() }
+            } else if session.waitingForExercise {
+                HStack(spacing: 12) {
+                    BigButton(title: "Exercise done", icon: "checkmark", color: color) { session.finishExercise() }
+                    GlassButton(title: "Skip", icon: "forward.end.fill") { session.requestSkip() }
+                }
             } else if !session.preparing {
                 if session.inStretch {
                     Button { session.skipStretch() } label: {
@@ -194,7 +218,16 @@ struct SessionScreen: View {
             store.add(SessionLog(date: Date(), kind: .run, title: session.workout.name,
                                  duration: Int(session.actualSeconds.rounded()), pain: pain, runStepID: runStepID))
         }
+        if session.finished && !logged {
+            let exercises = session.completedExercises.filter { !excludedExercises.contains($0.exerciseID) }
+            if !exercises.isEmpty {
+                logged = true
+                store.add(SessionLog(date: Date(), kind: .timer, title: session.workout.name,
+                                     duration: Int(session.actualSeconds.rounded()), exercises: exercises))
+            }
+        }
         session.end()
         dismiss()
     }
 }
+

@@ -11,7 +11,7 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable {
 /// Leg work avoids jumps and impact for the ankle/tendon.
 enum ExerciseLibrary {
     static let all: [Exercise] = {
-        func e(_ group: MuscleGroup, _ name: String, _ weight: Double, _ kind: WeightKind = .total, reps: Int = 10,
+        func e(_ group: MuscleGroup, _ name: String, _ weight: Double, _ kind: WeightKind = .total, reps: Int = 8,
                lb: Double? = nil, alt: String = "", altWeight: Double = 0, altKind: WeightKind = .total,
                increment: Double? = nil) -> Exercise {
             Exercise(name: name, weight: weight, lbWeight: lb, kind: kind, reps: reps, increment: increment,
@@ -21,34 +21,34 @@ enum ExerciseLibrary {
             // Legs
             e(.legs, "Leg press", 100),
             e(.legs, "Leg extension", 65, lb: 55),
-            e(.legs, "Lying hamstring curl", 45),
+            e(.legs, "Prone leg curl", 40),
             e(.legs, "Seated leg curl", 0),
             e(.legs, "Hack squat machine", 0, reps: 8),
             e(.legs, "Smith machine squat", 0, reps: 8),
             e(.legs, "Goblet squat", 0),
             e(.legs, "Romanian deadlift (dumbbells)", 0, .perHand),
             // Glutes and hips
-            e(.glutes, "Hip abduction", 70, reps: 12),
-            e(.glutes, "Hip adduction", 40, reps: 12, lb: 25),
+            e(.glutes, "Hip abduction", 70, reps: 8),
+            e(.glutes, "Hip adduction", 40, reps: 8, lb: 25),
             e(.glutes, "Glute bridge", 10, .added),
             e(.glutes, "Hip thrust machine", 0),
-            e(.glutes, "Cable kickback", 0, reps: 12, increment: 1.25),
-            e(.glutes, "Cable pull-through", 0, reps: 12),
+            e(.glutes, "Cable kickback", 0, reps: 8, increment: 1.25),
+            e(.glutes, "Cable pull-through", 0, reps: 8),
             // Chest
             e(.chest, "Barbell bench press", 35, reps: 8, alt: "Chest press machine", altWeight: 50),
             e(.chest, "Incline barbell bench press", 30, reps: 8),
             e(.chest, "Incline dumbbell press", 14, .perHand),
             e(.chest, "Chest press machine", 50),
-            e(.chest, "Pec fly machine", 25, reps: 12),
-            e(.chest, "Cable fly", 0, reps: 12, increment: 1.25),
-            e(.chest, "Push-up", 0, .bodyweight, reps: 12),
+            e(.chest, "Pec fly machine", 25, reps: 8),
+            e(.chest, "Cable fly", 0, reps: 8, increment: 1.25),
+            e(.chest, "Push-up", 0, .bodyweight, reps: 8),
             // Shoulders
             e(.shoulders, "Seated dumbbell press", 10, .perHand, alt: "Neutral-grip seated press", altWeight: 8),
             e(.shoulders, "Neutral-grip seated press", 8),
-            e(.shoulders, "Lateral raise", 6, .perHand, reps: 12),
-            e(.shoulders, "Seated rear delt fly", 4, .perHand, reps: 12),
-            e(.shoulders, "Cable lateral raise", 0, reps: 12, increment: 1.25),
-            e(.shoulders, "Face pull", 0, reps: 12),
+            e(.shoulders, "Lateral raise", 6, .perHand, reps: 8),
+            e(.shoulders, "Seated rear delt fly", 4, .perHand, reps: 8),
+            e(.shoulders, "Cable lateral raise", 0, reps: 8, increment: 1.25),
+            e(.shoulders, "Face pull", 0, reps: 8),
             e(.shoulders, "Machine shoulder press", 0),
             e(.shoulders, "Arnold press", 0, .perHand),
             // Back
@@ -57,9 +57,9 @@ enum ExerciseLibrary {
             e(.back, "Low row machine", 65, alt: "Seated cable row", altWeight: 40),
             e(.back, "Seated cable row", 40),
             e(.back, "Incline dumbbell row", 18, .perHand),
-            e(.back, "Upper back machine", 45, reps: 12, alt: "Dumbbell shrug", altWeight: 14, altKind: .perHand),
-            e(.back, "Dumbbell shrug", 14, .perHand, reps: 12),
-            e(.back, "Straight-arm pulldown", 0, reps: 12),
+            e(.back, "Upper back machine", 45, reps: 8, alt: "Dumbbell shrug", altWeight: 14, altKind: .perHand),
+            e(.back, "Dumbbell shrug", 14, .perHand, reps: 8),
+            e(.back, "Straight-arm pulldown", 0, reps: 8),
             e(.back, "Single-arm cable row", 0),
             e(.back, "Chest-supported T-bar row", 0),
             // Biceps
@@ -68,21 +68,21 @@ enum ExerciseLibrary {
             e(.biceps, "Concentration curl", 8, .perHand),
             e(.biceps, "Preacher curl machine", 0),
             e(.biceps, "Incline dumbbell curl", 0, .perHand),
-            e(.biceps, "Cable curl", 0, reps: 12),
+            e(.biceps, "Cable curl", 0, reps: 8),
             // Triceps
-            e(.triceps, "Rope pushdown", 22.5, reps: 12, alt: "Arm extension machine", altWeight: 50),
+            e(.triceps, "Rope pushdown", 22.5, reps: 8, alt: "Arm extension machine", altWeight: 50),
             e(.triceps, "Overhead triceps extension", 12),
             e(.triceps, "Arm extension machine", 50),
-            e(.triceps, "Single-arm cable pushdown", 0, reps: 12, increment: 1.25),
+            e(.triceps, "Single-arm cable pushdown", 0, reps: 8, increment: 1.25),
             e(.triceps, "Assisted dip machine", 0, .assist),
             e(.triceps, "EZ-bar skull crusher", 0),
             // Core
-            e(.core, "Abdominal crunch machine", 35, reps: 12),
-            e(.core, "Russian twist", 6, reps: 16, increment: 2),
-            e(.core, "Reverse crunch", 0, .bodyweight, reps: 12),
-            e(.core, "Cable crunch", 0, reps: 12),
+            e(.core, "Abdominal crunch machine", 35, reps: 8),
+            e(.core, "Russian twist", 6, reps: 8, increment: 2),
+            e(.core, "Reverse crunch", 0, .bodyweight, reps: 8),
+            e(.core, "Cable crunch", 0, reps: 8),
             e(.core, "Dead bug", 0, .bodyweight),
-            e(.core, "Pallof press", 0, reps: 12, increment: 1.25)
+            e(.core, "Pallof press", 0, reps: 8, increment: 1.25)
         ]
     }()
 
@@ -124,3 +124,4 @@ enum ExerciseLibrary {
         return copy
     }
 }
+

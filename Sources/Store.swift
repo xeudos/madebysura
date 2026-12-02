@@ -13,7 +13,7 @@ final class WorkoutStore: ObservableObject {
     @Published var keepAwake: Bool { didSet { defaults.set(keepAwake, forKey: "awake.v1") } }
     @Published var gym: GymLocation { didSet { defaults.set(gym.rawValue, forKey: "gym.v1") } }
     /// Get ready countdown before every set in the gym.
-    @Published var gymGetReady: Int { didSet { defaults.set(gymGetReady, forKey: "gymGetReady.v1") } }
+    let gymGetReady = 5
     /// Weights you set for exercises that were shuffled out, by lowercase name.
     @Published var remembered: [String: Exercise] { didSet { save(remembered, key: "remembered.v1") } }
     /// The current step of the run plan.
@@ -51,13 +51,41 @@ final class WorkoutStore: ObservableObject {
             defaults.set(true, forKey: "presets.v3")
         }
         presets = savedPresets
-        remembered = load("remembered.v1", fallback: [String: Exercise]())
+        remembered = load("remembered.v1", fallback: [String: Exercise]()).mapValues { exercise in
+            var exercise = exercise
+            exercise.reps = 8
+            return exercise
+        }
         runStepID = defaults.string(forKey: "runStep.v1") ?? "p1-2"
         stretchFirst = defaults.object(forKey: "stretchFirst.v1") == nil ? true : defaults.bool(forKey: "stretchFirst.v1")
         var savedRoutines: [Routine] = load("routines.v1", fallback: Routine.starters)
         if !defaults.bool(forKey: "ankleRehab.v31") {
             savedRoutines = Routine.migrateToAnkleRehab(savedRoutines)
             defaults.set(true, forKey: "ankleRehab.v31")
+        }
+        let upgradeRoutines = !defaults.bool(forKey: "routineDefaults.v32")
+        if upgradeRoutines {
+            for i in savedRoutines.indices {
+                for j in savedRoutines[i].exercises.indices {
+                    savedRoutines[i].exercises[j].reps = 8
+                }
+                for j in savedRoutines[i].rehab.indices {
+                    savedRoutines[i].rehab[j].reps = 8
+                }
+                if !savedRoutines[i].rehab.contains(where: { $0.name == "Single-leg squat" }),
+                   let squat = Routine.ankleRehab.last {
+                    savedRoutines[i].rehab.append(squat)
+                }
+                if savedRoutines[i].name == "A · Legs" {
+                    savedRoutines[i].exercises.removeAll { $0.name.lowercased() == "leg press" }
+                    if let j = savedRoutines[i].exercises.firstIndex(where: { $0.name.lowercased() == "lying hamstring curl" }) {
+                        savedRoutines[i].exercises[j].name = "Prone leg curl"
+                        savedRoutines[i].exercises[j].weight = 40
+                    } else if !savedRoutines[i].exercises.contains(where: { $0.name.lowercased() == "prone leg curl" }) {
+                        savedRoutines[i].exercises.append(Exercise(name: "Prone leg curl", weight: 40))
+                    }
+                }
+            }
         }
         routines = savedRoutines
         logs = load("logs.v1", fallback: [SessionLog]())
@@ -71,7 +99,10 @@ final class WorkoutStore: ObservableObject {
         haptics = defaults.object(forKey: "haptics.v1") == nil ? true : defaults.bool(forKey: "haptics.v1")
         keepAwake = defaults.object(forKey: "awake.v1") == nil ? true : defaults.bool(forKey: "awake.v1")
         gym = GymLocation(rawValue: defaults.string(forKey: "gym.v1") ?? "") ?? .regular
-        gymGetReady = defaults.object(forKey: "gymGetReady.v1") == nil ? 10 : defaults.integer(forKey: "gymGetReady.v1")
+        if upgradeRoutines {
+            save(routines, key: "routines.v1")
+            if storageError == nil { defaults.set(true, forKey: "routineDefaults.v32") }
+        }
     }
     private func save<T: Encodable>(_ value: T, key: String) {
         do {
@@ -186,3 +217,4 @@ extension WorkoutStore {
         routines.append(contentsOf: Routine.starters.filter { !names.contains($0.name) })
     }
 }
+

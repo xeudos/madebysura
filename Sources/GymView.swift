@@ -2,6 +2,15 @@ import SwiftUI
 
 struct GymView: View {
     @EnvironmentObject private var store: WorkoutStore
+    @State private var showRehab = false
+
+    private var rehab: [PlannedExercise] {
+        let names = ["Ankle inversion (cable)", "Single-leg squat"]
+        let exercises = store.routines.first(where: { $0.name == "A · Legs" })?.rehab ?? Routine.ankleRehab
+        return names.compactMap { name in
+            exercises.first(where: { $0.name == name }).map { PlannedExercise(exercise: $0, isRehab: true) }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -12,6 +21,22 @@ struct GymView: View {
                     }
                     .pickerStyle(.segmented)
                     .padding(.bottom, 4)
+
+                    if !rehab.isEmpty {
+                        Button { showRehab = true } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label("Ankle rehab", systemImage: "figure.strengthtraining.functional")
+                                    .font(.headline)
+                                Text("Ankle inversions and single-leg squats")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                if let last = store.logs.first(where: { $0.title == "Ankle rehab" }) {
+                                    Text("Last session: \(last.date.formatted(date: .abbreviated, time: .omitted))")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(16).panel().contentShape(Rectangle())
+                        }.buttonStyle(PressStyle())
+                    }
 
                     ForEach(store.routines) { routine in
                         NavigationLink(value: routine.id) { card(routine) }
@@ -39,6 +64,11 @@ struct GymView: View {
             }
             .background(AmbientBackground())
             .navigationTitle("Gym")
+            .fullScreenCover(isPresented: $showRehab) {
+                GymSessionScreen(title: "Ankle rehab", items: rehab, gym: store.gym, getReady: 5,
+                                 transition: 60, cue: store.cue, countdownSeconds: store.countdownSeconds,
+                                 haptics: store.haptics, awake: store.keepAwake)
+            }
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineID: id) }
         }
     }
@@ -146,14 +176,14 @@ struct RoutineDetailView: View {
                 HStack {
                     SmallLabel(title: "Rehab · separate")
                     Spacer()
-                    Text("Tap to add to the end").font(.system(size: 11)).foregroundStyle(.tertiary)
+                    Text("Tap to include").font(.system(size: 11)).foregroundStyle(.tertiary)
                 }.padding(.horizontal, 4).padding(.top, 6)
                 VStack(spacing: 10) {
                     ForEach(routine.rehab) { exercise in
                         row(exercise, isRehab: true)
                     }
                     addButton(title: "Add rehab exercise") {
-                        store.routines[index].rehab.append(Exercise(name: "Rehab exercise", weight: 0, sets: 2, reps: 10, rest: 45))
+                        store.routines[index].rehab.append(Exercise(name: "Rehab exercise", weight: 0, sets: 2, reps: 8, rest: 45))
                     }
                 }
             }
@@ -170,6 +200,8 @@ struct RoutineDetailView: View {
             .accessibilityIdentifier("gym.start")
             .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
             .frame(maxWidth: 620).frame(maxWidth: .infinity)
+            .background(.regularMaterial)
+            .contentShape(Rectangle())
         }
         .sheet(item: $editing) { target in
             ExerciseEditSheet(routineID: routineID, exerciseID: target.id, isRehab: target.isRehab)
@@ -208,7 +240,7 @@ struct RoutineDetailView: View {
                 Label("Start with 10 min stretch", systemImage: "figure.flexibility")
                     .font(.system(size: 14, weight: .semibold))
             }.tint(Theme.stretch)
-            Text("Rest between sets follows each exercise: 90 s for 8 reps, 75 s for 10, 60 s for 12+. Get ready (\(store.gymGetReady) s) runs before every set.")
+            Text("Choose the next exercise after each one. Every set starts with 5 seconds of beeps.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .padding(18).panel()
@@ -248,6 +280,7 @@ struct RoutineDetailView: View {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(on ? AnyShapeStyle(tint) : AnyShapeStyle(.tertiary))
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(on ? "Remove \(exercise.name)" : "Add \(exercise.name)")
 
             Button {
@@ -451,6 +484,7 @@ struct SlideToShuffle<Content: View>: View {
             .foregroundStyle(armed ? Theme.accent : Color.secondary)
             .padding(.leading, 16)
             .opacity(Double(min(1, offset / threshold)))
+            .allowsHitTesting(false)
             content.offset(x: offset)
         }
         .simultaneousGesture(
@@ -478,3 +512,4 @@ struct SlideToShuffle<Content: View>: View {
         .accessibilityAction(named: "Shuffle") { if enabled { onShuffle() } }
     }
 }
+
