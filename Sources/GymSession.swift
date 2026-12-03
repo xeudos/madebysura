@@ -129,7 +129,13 @@ final class GymSession: ObservableObject {
         }
         RunLoop.main.add(newTimer, forMode: .common)
         timer = newTimer
-        enterGetReady(item: 0, set: 1, renderTrack: true)
+        if items.count > 1 {
+            // Pick which exercise to start with (e.g. when a machine is taken).
+            step = .chooseNext(after: -1)
+            running = false
+        } else {
+            enterGetReady(item: 0, set: 1, renderTrack: true)
+        }
     }
 
     func finishSet() {
@@ -164,6 +170,36 @@ final class GymSession: ObservableObject {
     var remainingChoices: [Int] {
         guard case .chooseNext(let previous) = step else { return [] }
         return Array(items.indices.dropFirst(previous + 1))
+    }
+
+    /// Exercises you can do instead of `item` right now: later in the session and not started yet.
+    func switchOptions(for item: Int) -> [Int] {
+        guard logs.indices.contains(item), logs[item].sets.isEmpty else { return [] }
+        return items.indices.filter { $0 > item && logs[$0].sets.isEmpty }
+    }
+
+    /// Do another exercise from this session first; the current one moves back in the order.
+    func switchTo(_ index: Int, from item: Int) {
+        guard switchOptions(for: item).contains(index) else { return }
+        let chosen = items.remove(at: index)
+        let entry = logs.remove(at: index)
+        items.insert(chosen, at: item)
+        logs.insert(entry, at: item)
+        guide.pause()
+        enterGetReady(item: item, set: 1, renderTrack: true)
+    }
+
+    /// Correct the weight you actually used, e.g. on the summary. Updates every logged set
+    /// of that exercise and the weight you start with next time.
+    func adjustLoggedWeight(_ item: Int, by delta: Double) {
+        guard logs.indices.contains(item), !logs[item].sets.isEmpty else { return }
+        let current = logs[item].sets.map(\.weight).max() ?? weight(item)
+        let value = max(0, ((current + delta) * 100).rounded() / 100)
+        for index in logs[item].sets.indices { logs[item].sets[index].weight = value }
+        let alternative = items[item].alternative && items[item].exercise.hasAlternative
+        items[item].exercise.setWeight(value, at: gym, alternative: alternative)
+        onWeightChange?(items[item].exercise.id, value, alternative)
+        if case .done = step { rebuildLog() }
     }
 
     func chooseNext(_ index: Int) {

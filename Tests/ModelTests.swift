@@ -35,7 +35,10 @@ final class TimelineTests: XCTestCase {
         let p = w.phases
         XCTAssertEqual(p.map(\.kind), [.prepare, .work, .prepare, .rest, .prepare, .work])
         XCTAssertEqual(CountdownSchedule.lead(for: p, index: 0, warning: 3), 5, "Get ready beeps every second")
-        XCTAssertEqual(CountdownSchedule.lead(for: p, index: 1, warning: 3), 0, "No end-of-work beeps before a block")
+        XCTAssertEqual(CountdownSchedule.lead(for: p, index: 1, warning: 3), 0, "No end-of-work beeps")
+        let plain = Workout(loop: [TimerBlock(.work, 30), TimerBlock(.rest, 20)], rounds: 2).phases
+        XCTAssertEqual(CountdownSchedule.lead(for: plain, index: 0, warning: 5), 0, "Work never beeps at its end")
+        XCTAssertEqual(CountdownSchedule.lead(for: plain, index: 1, warning: 5), 5, "Rest still does")
         XCTAssertEqual(CountdownSchedule.lead(for: p, index: 3, warning: 3), 3, "Rest keeps its beeps")
         XCTAssertEqual(p[2].name, "Up next: Rest")
         XCTAssertEqual(CountdownSchedule.seconds(duration: 5, lead: 5), [4, 3, 2, 1])
@@ -119,7 +122,12 @@ final class TrainingModelTests: XCTestCase {
     func testStarterRoutinesMatchThePlan() throws {
         let routines = Routine.starters
         XCTAssertEqual(routines.map(\.name), ["A · Legs", "B · Push", "C · Pull", "Back day"])
-        XCTAssertEqual(routines.map(\.exercises.count), [5, 6, 6, 6])
+        XCTAssertEqual(routines.map(\.exercises.count), [5, 8, 6, 6])
+        let push = routines[1].exercises.map(\.name)
+        XCTAssertEqual(push[1], "Incline bench press")
+        XCTAssertTrue(push.contains("Delts machine"))
+        XCTAssertEqual(routines[1].exercises.first { $0.name == "Delts machine" }?.weight, 35)
+        XCTAssertEqual(routines[1].exercises.first { $0.name == "Incline bench press" }?.weight, 20)
         XCTAssertFalse(routines[0].exercises.contains { $0.name == "Leg press" })
         XCTAssertEqual(routines[0].exercises.first?.name, "Leg extension")
         let legs = routines[0]
@@ -263,3 +271,20 @@ final class RehabMigrationTests: XCTestCase {
     }
 }
 
+
+final class PushExtrasTests: XCTestCase {
+    func testPushExtrasAddedOnceInPlace() {
+        let old = Routine(name: "B · Push", subtitle: "", exercises: [
+            Exercise(name: "Barbell bench press", weight: 35, reps: 8),
+            Exercise(name: "Seated dumbbell press", weight: 10, kind: .perHand, reps: 8),
+            Exercise(name: "Rope pushdown", weight: 22.5, reps: 8)
+        ])
+        let once = Routine.addPushExtras([old])
+        XCTAssertEqual(once[0].exercises.map(\.name), ["Barbell bench press", "Incline bench press",
+                                                       "Seated dumbbell press", "Delts machine", "Rope pushdown"])
+        XCTAssertEqual(once[0].exercises[1].sets, 3)
+        XCTAssertEqual(Routine.addPushExtras(once)[0].exercises.count, 5)
+        let legs = Routine(name: "A · Legs", subtitle: "", exercises: [Exercise(name: "Leg extension", weight: 65)])
+        XCTAssertEqual(Routine.addPushExtras([legs])[0].exercises.count, 1)
+    }
+}

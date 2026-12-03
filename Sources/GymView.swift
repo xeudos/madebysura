@@ -294,7 +294,6 @@ struct RoutineDetailView: View {
                         Text("\(exercise.sets) × \(exercise.reps)")
                         Text("·")
                         Text("rest \(exercise.rest) s")
-                        if exercise.hasAlternative { Image(systemName: "arrow.left.arrow.right") }
                     }.font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
@@ -439,17 +438,6 @@ struct ExerciseEditSheet: View {
                 Text("The app suggests a heavier weight when your last set reaches \(exercise.wrappedValue.increaseThreshold) reps.")
             }.listRowBackground(Color.clear.background(.ultraThinMaterial))
 
-            Section {
-                TextField("Alternative, e.g. Seated cable row", text: exercise.altName)
-                if exercise.wrappedValue.hasAlternative {
-                    Picker("Weight type", selection: exercise.altKind) {
-                        ForEach(WeightKind.allCases) { Text($0.title).tag($0) }
-                    }
-                    weightField("Weight", value: exercise.altWeight)
-                }
-            } header: { Text("When the machine is taken") } footer: {
-                Text("During your session, tap Swap to use the alternative.")
-            }.listRowBackground(Color.clear.background(.ultraThinMaterial))
         }
         .scrollContentBackground(.hidden).background(AmbientBackground())
     }

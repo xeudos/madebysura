@@ -68,11 +68,8 @@ struct GymSessionScreen: View {
                         if let next = session.upcoming, next.item == item {
                             exerciseCard(item: next.item, set: next.set, title: next.item == item ? "Next set" : "Next exercise")
                         }
-                    case .chooseNext:
-                        SmallLabel(title: "Choose your next exercise")
-                        ForEach(session.remainingChoices, id: \.self) { index in
-                            GlassButton(title: session.name(index), icon: "arrow.right") { session.chooseNext(index) }
-                        }
+                    case .chooseNext(let after):
+                        chooseList(first: after < 0)
                     case .done:
                         summary
                     }
@@ -156,16 +153,54 @@ struct GymSessionScreen: View {
         }
     }
 
-    private func swapButton(item: Int) -> some View {
-        Button { session.toggleAlternative(item) } label: {
-            Label(session.items[item].alternative ? "Back to \(session.items[item].exercise.name)"
-                  : "Taken? Swap to \(session.items[item].exercise.altName)",
-                  systemImage: "arrow.left.arrow.right")
-                .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .glass(Theme.rest, radius: 16)
-        }.buttonStyle(PressStyle())
+    /// Pick the next exercise from the rest of the session, as big full-width cards.
+    private func chooseList(first: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(first ? "Which exercise first?" : "Choose your next exercise")
+                    .font(.system(size: 26, weight: .semibold, design: .rounded))
+                Text(first ? "Machine taken? Just start with another one." : "Pick whatever is free.")
+                    .font(.system(size: 15)).foregroundStyle(.secondary)
+            }
+            .padding(.bottom, 4)
+            ForEach(session.remainingChoices, id: \.self) { index in
+                Button { session.chooseNext(index) } label: {
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(session.name(index)).font(.system(size: 19, weight: .semibold))
+                                .foregroundStyle(.primary).multilineTextAlignment(.leading)
+                            Text("\(session.items[index].exercise.sets) × \(session.items[index].exercise.reps) · \(session.weightText(index))")
+                                .font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "arrow.right.circle.fill").font(.system(size: 28))
+                            .foregroundStyle(Theme.accent)
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .panel(radius: 22)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityIdentifier("gym.choose.\(index)")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Do another exercise from this session first.
+    private func switchMenu(item: Int) -> some View {
+        Menu {
+            ForEach(session.switchOptions(for: item), id: \.self) { index in
+                Button("\(session.name(index)) · \(session.weightText(index))") { session.switchTo(index, from: item) }
+            }
+        } label: {
+            Label("Busy? Do another exercise first", systemImage: "arrow.triangle.swap")
+                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.primary)
+                .padding(.horizontal, 16).padding(.vertical, 11)
+                .frame(maxWidth: .infinity)
+                .glass(Theme.accent, radius: 18)
+        }
     }
 
     private func exerciseCard(item: Int, set: Int, title: String) -> some View {
@@ -183,7 +218,7 @@ struct GymSessionScreen: View {
                 Text(session.name(item)).font(.system(size: 22, weight: .bold, design: .rounded)).lineLimit(2)
             }
             weightControl(item: item, large: false)
-            if session.canSwap(item) { swapButton(item: item) }
+            if item < session.items.count, !session.switchOptions(for: item).isEmpty { switchMenu(item: item) }
         }
         .padding(18).panel()
     }
@@ -209,8 +244,8 @@ struct GymSessionScreen: View {
             HStack(spacing: 16) {
                 Label(clockText(session.liftSeconds), systemImage: "stopwatch")
                     .font(Theme.numerals(15, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
-                if session.canSwap(item) { swapButton(item: item) }
             }
+            if !session.switchOptions(for: item).isEmpty { switchMenu(item: item) }
             setDots(item: item, current: set)
         }
     }
@@ -280,7 +315,7 @@ struct GymSessionScreen: View {
                 }.padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
             }
             VStack(alignment: .leading, spacing: 14) {
-                SmallLabel(title: "Select exercises to save · tap reps to edit")
+                SmallLabel(title: "Select to save · tap reps to edit · +/− to fix the weight")
                 ForEach(Array(session.logs.enumerated()), id: \.offset) { index, entry in
                     if !entry.sets.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
@@ -293,8 +328,17 @@ struct GymSessionScreen: View {
                                         .font(.system(size: 14, weight: .semibold))
                                 }.buttonStyle(.plain)
                                 Spacer()
-                                Text(entry.kind.format(entry.topWeight)).font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(.secondary)
+                                HStack(spacing: 8) {
+                                    RoundIconButton(icon: "minus", size: 30) {
+                                        session.adjustLoggedWeight(index, by: -session.items[index].exercise.increment)
+                                    }.accessibilityLabel("Lower \(entry.name) weight")
+                                    Text(entry.kind.format(entry.topWeight))
+                                        .font(Theme.numerals(15)).monospacedDigit()
+                                        .frame(minWidth: 70).lineLimit(1).minimumScaleFactor(0.6)
+                                    RoundIconButton(icon: "plus", size: 30) {
+                                        session.adjustLoggedWeight(index, by: session.items[index].exercise.increment)
+                                    }.accessibilityLabel("Raise \(entry.name) weight")
+                                }
                             }
                             HStack(spacing: 8) {
                                 ForEach(Array(entry.sets.enumerated()), id: \.offset) { setIndex, set in

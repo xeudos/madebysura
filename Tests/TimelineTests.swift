@@ -101,7 +101,11 @@ final class GymSessionTests: XCTestCase {
             let session = GymSession(title: "A", items: items, gym: .regular, getReady: 10, transition: 120,
                                      cue: .off, countdownSeconds: 3, haptics: false, awake: false)
             session.start()
+            XCTAssertEqual(session.step, .chooseNext(after: -1), "Pick the first exercise yourself")
+            XCTAssertEqual(session.remainingChoices, [0, 1])
+            session.chooseNext(0)
             XCTAssertEqual(session.step, .getReady(item: 0, set: 1))
+            XCTAssertEqual(session.switchOptions(for: 0), [1])
             session.skip()
             XCTAssertEqual(session.step, .lift(item: 0, set: 1))
             session.pause()
@@ -129,9 +133,10 @@ final class GymSessionTests: XCTestCase {
             XCTAssertEqual(session.step, .lift(item: 1, set: 1))
             session.finishSet()
             XCTAssertEqual(session.step, .done)
+            session.adjustLoggedWeight(0, by: -5)
             let log = session.log
             XCTAssertEqual(log?.exercises.count, 2)
-            XCTAssertEqual(log?.exercises.first?.sets.map(\.weight), [102.5, 102.5])
+            XCTAssertEqual(log?.exercises.first?.sets.map(\.weight), [97.5, 97.5], "Summary can fix the weight")
             XCTAssertEqual(log?.exercises.first?.sets.map(\.reps), [12, 10])
             session.end()
         }
@@ -211,5 +216,27 @@ final class UntimedExerciseTests: XCTestCase {
         XCTAssertEqual(session.snapshot.index, 1)
         XCTAssertEqual(session.completedExercises.first?.sets.map(\.reps), [8])
         session.end()
+    }
+}
+
+final class SwitchExerciseTests: XCTestCase {
+    func testDoAnotherExerciseFirst() async {
+        let items = ["Bench", "Incline", "Delts"].map { PlannedExercise(exercise: Exercise(name: $0, weight: 20, sets: 1, reps: 8, rest: 60)) }
+        await MainActor.run {
+            let session = GymSession(title: "B", items: items, gym: .regular, getReady: 5, transition: 120,
+                                     cue: .off, countdownSeconds: 3, haptics: false, awake: false)
+            session.start()
+            session.chooseNext(0)
+            session.skip()
+            XCTAssertEqual(session.step, .lift(item: 0, set: 1))
+            XCTAssertEqual(session.switchOptions(for: 0), [1, 2])
+            session.switchTo(2, from: 0)
+            XCTAssertEqual(session.step, .getReady(item: 0, set: 1))
+            XCTAssertEqual(session.items.map { $0.exercise.name }, ["Delts", "Bench", "Incline"])
+            session.skip()
+            session.finishSet()
+            XCTAssertTrue(session.switchOptions(for: 0).isEmpty, "No switching once a set is done")
+            session.end()
+        }
     }
 }

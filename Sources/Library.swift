@@ -37,6 +37,7 @@ enum ExerciseLibrary {
             // Chest
             e(.chest, "Barbell bench press", 35, reps: 8, alt: "Chest press machine", altWeight: 50),
             e(.chest, "Incline barbell bench press", 30, reps: 8),
+            e(.chest, "Incline bench press", 20, reps: 8),
             e(.chest, "Incline dumbbell press", 14, .perHand),
             e(.chest, "Chest press machine", 50),
             e(.chest, "Pec fly machine", 25, reps: 8),
@@ -46,6 +47,7 @@ enum ExerciseLibrary {
             e(.shoulders, "Seated dumbbell press", 10, .perHand, alt: "Neutral-grip seated press", altWeight: 8),
             e(.shoulders, "Neutral-grip seated press", 8),
             e(.shoulders, "Lateral raise", 6, .perHand, reps: 8),
+            e(.shoulders, "Delts machine", 35, reps: 8),
             e(.shoulders, "Seated rear delt fly", 4, .perHand, reps: 8),
             e(.shoulders, "Cable lateral raise", 0, reps: 8, increment: 1.25),
             e(.shoulders, "Face pull", 0, reps: 8),
