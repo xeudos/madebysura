@@ -251,7 +251,7 @@ struct TimerHome: View {
             } label: {
                 HStack {
                     Image(systemName: "speaker.wave.2.fill")
-                    Text(store.countdownSeconds == 0 ? "No end beeps" : "\(store.countdownSeconds) beeps at the end of rest")
+                    Text(store.countdownSeconds == 0 ? "No end beeps" : "\(store.countdownSeconds) beeps at the end of warm up / cool down")
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 11))
                 }

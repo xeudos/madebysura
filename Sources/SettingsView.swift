@@ -30,7 +30,7 @@ struct SettingsView: View {
                         ForEach(1...10, id: \.self) { Text("\($0) seconds").tag($0) }
                     }
                 } footer: {
-                    Text("Beeps at the end of each rest, recovery and warm up. Each favorite remembers its own setting.")
+                    Text("Beeps at the end of warm up and cool down. Work and rest end quietly; Get ready always beeps. Each favorite remembers its own setting.")
                 }.listRowBackground(Color.clear.background(.ultraThinMaterial))
 
                 Section {
@@ -57,7 +57,7 @@ struct SettingsView: View {
                             .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Interval").font(.system(size: 17, weight: .semibold))
-                            Text("Made by Sura · 3.3.0").font(.caption).foregroundStyle(.secondary)
+                            Text("Made by Sura · 3.3.1").font(.caption).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 6)
                 } footer: { Text("Your favorites, routines and log stay on this device. No account, ads, or subscriptions.") }

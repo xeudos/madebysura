@@ -38,8 +38,8 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(CountdownSchedule.lead(for: p, index: 1, warning: 3), 0, "No end-of-work beeps")
         let plain = Workout(loop: [TimerBlock(.work, 30), TimerBlock(.rest, 20)], rounds: 2).phases
         XCTAssertEqual(CountdownSchedule.lead(for: plain, index: 0, warning: 5), 0, "Work never beeps at its end")
-        XCTAssertEqual(CountdownSchedule.lead(for: plain, index: 1, warning: 5), 5, "Rest still does")
-        XCTAssertEqual(CountdownSchedule.lead(for: p, index: 3, warning: 3), 3, "Rest keeps its beeps")
+        XCTAssertEqual(CountdownSchedule.lead(for: plain, index: 1, warning: 5), 0, "Rest ends quietly too")
+        XCTAssertEqual(CountdownSchedule.lead(for: p, index: 3, warning: 3), 0, "No end-of-rest beeps")
         XCTAssertEqual(p[2].name, "Up next: Rest")
         XCTAssertEqual(CountdownSchedule.seconds(duration: 5, lead: 5), [4, 3, 2, 1])
     }
@@ -122,12 +122,11 @@ final class TrainingModelTests: XCTestCase {
     func testStarterRoutinesMatchThePlan() throws {
         let routines = Routine.starters
         XCTAssertEqual(routines.map(\.name), ["A · Legs", "B · Push", "C · Pull", "Back day"])
-        XCTAssertEqual(routines.map(\.exercises.count), [5, 8, 6, 6])
-        let push = routines[1].exercises.map(\.name)
-        XCTAssertEqual(push[1], "Incline bench press")
-        XCTAssertTrue(push.contains("Delts machine"))
-        XCTAssertEqual(routines[1].exercises.first { $0.name == "Delts machine" }?.weight, 35)
-        XCTAssertEqual(routines[1].exercises.first { $0.name == "Incline bench press" }?.weight, 20)
+        XCTAssertEqual(routines.map(\.exercises.count), [5, 6, 6, 6])
+        XCTAssertEqual(ExerciseLibrary.all.first { $0.name == "Delts machine" }?.weight, 35)
+        XCTAssertEqual(ExerciseLibrary.all.first { $0.name == "Delts machine" }?.group, .shoulders)
+        XCTAssertEqual(ExerciseLibrary.all.first { $0.name == "Incline bench press" }?.weight, 20)
+        XCTAssertEqual(ExerciseLibrary.all.first { $0.name == "Incline bench press" }?.group, .chest)
         XCTAssertFalse(routines[0].exercises.contains { $0.name == "Leg press" })
         XCTAssertEqual(routines[0].exercises.first?.name, "Leg extension")
         let legs = routines[0]
@@ -273,18 +272,31 @@ final class RehabMigrationTests: XCTestCase {
 
 
 final class PushExtrasTests: XCTestCase {
-    func testPushExtrasAddedOnceInPlace() {
-        let old = Routine(name: "B · Push", subtitle: "", exercises: [
-            Exercise(name: "Barbell bench press", weight: 35, reps: 8),
-            Exercise(name: "Seated dumbbell press", weight: 10, kind: .perHand, reps: 8),
-            Exercise(name: "Rope pushdown", weight: 22.5, reps: 8)
-        ])
-        let once = Routine.addPushExtras([old])
-        XCTAssertEqual(once[0].exercises.map(\.name), ["Barbell bench press", "Incline bench press",
-                                                       "Seated dumbbell press", "Delts machine", "Rope pushdown"])
-        XCTAssertEqual(once[0].exercises[1].sets, 3)
-        XCTAssertEqual(Routine.addPushExtras(once)[0].exercises.count, 5)
-        let legs = Routine(name: "A · Legs", subtitle: "", exercises: [Exercise(name: "Leg extension", weight: 65)])
-        XCTAssertEqual(Routine.addPushExtras([legs])[0].exercises.count, 1)
+    func testPushBackToSixAndExtrasInShuffle() throws {
+        let eight = Routine(name: "B · Push", subtitle: "", exercises: [
+            "Barbell bench press", "Incline bench press", "Incline dumbbell press", "Seated dumbbell press",
+            "Delts machine", "Lateral raise", "Pec fly machine", "Rope pushdown"
+        ].map { Exercise(name: $0, weight: 10, reps: 8) })
+        let trimmed = Routine.trimPushToSix([eight])[0]
+        XCTAssertEqual(trimmed.exercises.map(\.name), ["Barbell bench press", "Incline dumbbell press", "Seated dumbbell press",
+                                                        "Lateral raise", "Pec fly machine", "Rope pushdown"])
+        let six = Routine.starters[1]
+        XCTAssertEqual(Routine.trimPushToSix([six])[0], six, "A routine of 6 is left alone")
+        let lateral = try XCTUnwrap(six.exercises.first { $0.name == "Lateral raise" })
+        var seen = Set<String>()
+        for i in 0..<12 {
+            if let pick = ExerciseLibrary.shuffle(lateral, excluding: Set(six.exercises.map(\.name)), pick: { _ in i }) {
+                seen.insert(pick.name)
+            }
+        }
+        XCTAssertTrue(seen.contains("Delts machine"))
+        let bench = try XCTUnwrap(six.exercises.first)
+        seen = []
+        for i in 0..<12 {
+            if let pick = ExerciseLibrary.shuffle(bench, excluding: Set(six.exercises.map(\.name)), pick: { _ in i }) {
+                seen.insert(pick.name)
+            }
+        }
+        XCTAssertTrue(seen.contains("Incline bench press"))
     }
 }

@@ -87,8 +87,8 @@ final class WorkoutStore: ObservableObject {
                 }
             }
         }
-        let addPush = !defaults.bool(forKey: "pushExtras.v33")
-        if addPush { savedRoutines = Routine.addPushExtras(savedRoutines) }
+        let trimPush = !defaults.bool(forKey: "pushSix.v34")
+        if trimPush { savedRoutines = Routine.trimPushToSix(savedRoutines) }
         routines = savedRoutines
         logs = load("logs.v1", fallback: [SessionLog]())
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance.v1") ?? "") ?? .dark
@@ -101,11 +101,11 @@ final class WorkoutStore: ObservableObject {
         haptics = defaults.object(forKey: "haptics.v1") == nil ? true : defaults.bool(forKey: "haptics.v1")
         keepAwake = defaults.object(forKey: "awake.v1") == nil ? true : defaults.bool(forKey: "awake.v1")
         gym = GymLocation(rawValue: defaults.string(forKey: "gym.v1") ?? "") ?? .regular
-        if upgradeRoutines || addPush {
+        if upgradeRoutines || trimPush {
             save(routines, key: "routines.v1")
             if storageError == nil {
                 defaults.set(true, forKey: "routineDefaults.v32")
-                defaults.set(true, forKey: "pushExtras.v33")
+                defaults.set(true, forKey: "pushSix.v34")
             }
         }
     }

@@ -324,8 +324,8 @@ func minutesText(_ seconds: Int) -> String {
 
 enum CountdownSchedule {
     /// How many seconds of countdown beeps a phase gets.
-    /// Get ready blocks beep every second; work never beeps at its end;
-    /// rest, recovery, warm up and cool down use the countdown warning.
+    /// Only Get ready blocks beep (every second). Work, rest and recovery end silently;
+    /// warm up and cool down use the countdown warning.
     static func lead(for phases: [WorkoutPhase], index: Int, warning: Int) -> Int {
         guard phases.indices.contains(index) else { return 0 }
         let phase = phases[index]
@@ -334,7 +334,7 @@ enum CountdownSchedule {
         if phase.kind == .prepare { return min(10, phase.duration) }
         let next = phases.indices.contains(index + 1) ? phases[index + 1] : nil
         _ = next
-        if phase.kind == .work { return 0 }
+        if phase.kind == .work || phase.kind == .rest || phase.kind == .recover { return 0 }
         return warning
     }
 

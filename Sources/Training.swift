@@ -279,11 +279,9 @@ extension Routine {
             Routine(name: "B · Push", subtitle: "Chest, shoulders, triceps", exercises: [
                 Exercise(name: "Barbell bench press", weight: 35, reps: 8,
                          altName: "Chest press machine", altWeight: 50),
-                Exercise(name: "Incline bench press", weight: 20, reps: 8),
                 Exercise(name: "Incline dumbbell press", weight: 14, kind: .perHand, reps: 8),
                 Exercise(name: "Seated dumbbell press", weight: 10, kind: .perHand, reps: 8,
                          altName: "Neutral-grip seated press", altWeight: 8),
-                Exercise(name: "Delts machine", weight: 35, reps: 8),
                 Exercise(name: "Lateral raise", weight: 6, kind: .perHand, reps: 8),
                 Exercise(name: "Pec fly machine", weight: 25, reps: 8),
                 Exercise(name: "Rope pushdown", weight: 22.5, reps: 8,
@@ -313,19 +311,14 @@ extension Routine {
         ]
     }
 
-    /// Adds Incline bench press (20 kg) and Delts machine (35 kg), 3 × 8, to B · Push if missing.
-    static func addPushExtras(_ routines: [Routine]) -> [Routine] {
+    /// B · Push stays at 6 exercises: takes out Incline bench press and Delts machine
+    /// if 3.3 added them on top. Both stay in the library, so shuffle can still pick them.
+    static func trimPushToSix(_ routines: [Routine]) -> [Routine] {
         routines.map { routine in
-            guard routine.name == "B · Push" else { return routine }
+            guard routine.name == "B · Push", routine.exercises.count > 6 else { return routine }
             var r = routine
-            let names = Set(r.exercises.map { $0.name.lowercased() })
-            if !names.contains("incline bench press") {
-                let at = (r.exercises.firstIndex { $0.name.lowercased() == "barbell bench press" }).map { $0 + 1 } ?? r.exercises.count
-                r.exercises.insert(Exercise(name: "Incline bench press", weight: 20, sets: 3, reps: 8), at: at)
-            }
-            if !names.contains("delts machine") {
-                let at = (r.exercises.firstIndex { $0.name.lowercased() == "seated dumbbell press" }).map { $0 + 1 } ?? r.exercises.count
-                r.exercises.insert(Exercise(name: "Delts machine", weight: 35, sets: 3, reps: 8), at: at)
+            for name in ["incline bench press", "delts machine"] where r.exercises.count > 6 {
+                r.exercises.removeAll { $0.name.lowercased() == name }
             }
             return r
         }
