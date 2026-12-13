@@ -71,7 +71,10 @@ final class SessionControlsTests: XCTestCase {
         dashboard.name = "Run dashboard"
         dashboard.lifetime = .keepAlways
         add(dashboard)
-        app.swipeUp()
+        XCTAssertFalse(app.buttons["run.step.p1-4"].exists)
+        let plan = app.buttons["run.plan"]
+        XCTAssertTrue(plan.waitForExistence(timeout: 5))
+        plan.tap()
         let bridge = app.buttons["run.step.p1-4"]
         XCTAssertTrue(bridge.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["run.step.p1-3"].exists)

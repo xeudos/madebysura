@@ -12,6 +12,7 @@ struct RunView: View {
     }
     @State private var morning = PainCheck()
     @State private var verdict: RunVerdict?
+    @State private var showPlan = false
     @State private var browsingPhase: Int?
     @State private var choosing: RunStep?
 
@@ -30,8 +31,6 @@ struct RunView: View {
                     if let verdict { verdictBanner(verdict) }
                     if let pending = store.pendingMorningRun { morningCard(pending) }
                     nextRunCard
-                    planList
-                    rulesCard
                 }
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
@@ -40,15 +39,7 @@ struct RunView: View {
             .overlay { if verdict == .green { ConfettiBurst(trigger: 0).ignoresSafeArea() } }
             .navigationTitle("Run")
             .onChange(of: store.runStepID) { _, _ in browsingPhase = nil }
-            .confirmationDialog(choosing.map { "Make \($0.title) your next run?\n\($0.detail)" } ?? "",
-                                isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
-                                titleVisibility: .visible) {
-                Button("Set as next run") {
-                    if let choosing { store.runStepID = choosing.id; verdict = nil }
-                    choosing = nil
-                }
-                Button("Cancel", role: .cancel) { choosing = nil }
-            }
+            .sheet(isPresented: $showPlan) { planSheet }
         }
         // Present from the stable navigation root, not the scrolling content.
         .fullScreenCover(item: $activeRun) { launch in
@@ -61,73 +52,72 @@ struct RunView: View {
 
     private var nextRunCard: some View {
         let workout = sessionWorkout
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label("Next run", systemImage: "figure.run")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.blue)
-                Spacer()
-                Text("Step \(currentIndex + 1) of \(RunPlan.steps.count)")
-                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+        return VStack(spacing: 24) {
+            VStack(spacing: 10) {
+                Image(systemName: "figure.run")
+                    .font(.system(size: 34, weight: .medium)).foregroundStyle(Theme.blue)
+                    .padding(.bottom, 8).accessibilityHidden(true)
+                Text(step.title).font(Theme.numerals(36)).minimumScaleFactor(0.8)
+                Text(step.detail).font(.body.weight(.medium)).foregroundStyle(Theme.blue)
+                Text("\(clockText(workout.totalDuration)) total · \(clockText(step.workout.workDuration)) running")
+                    .monospacedDigit().font(.subheadline).foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
             }
-            VStack(alignment: .leading, spacing: 5) {
-                Text(step.title).font(Theme.numerals(30)).minimumScaleFactor(0.82)
-                Text(step.detail).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.blue)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity).padding(.vertical, 28)
+
+            VStack(spacing: 0) {
+                Toggle("Stretch first · 10 min", isOn: $store.stretchFirst)
+                    .tint(Theme.blue).frame(minHeight: 60)
+                    .accessibilityIdentifier("run.stretchFirst")
+                Divider()
+                Button {
+                    browsingPhase = step.phase
+                    showPlan = true
+                } label: {
+                    HStack {
+                        Text("Training plan")
+                        Spacer()
+                        Text("Step \(currentIndex + 1) of \(RunPlan.steps.count)")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                    }.frame(minHeight: 58).tapArea()
+                }.buttonStyle(.plain).accessibilityIdentifier("run.plan")
             }
-            timelineBar(workout)
-            HStack(spacing: 10) {
-                info("Total", clockText(workout.totalDuration))
-                info("Running", clockText(step.workout.workDuration))
-                info("Incline", "0%")
-            }
-            Divider()
-            Toggle(isOn: $store.stretchFirst) {
-                Label("Stretch first · 10 min", systemImage: "figure.flexibility")
-                    .font(.subheadline.weight(.medium))
-            }.tint(Theme.stretch)
-                .accessibilityIdentifier("run.stretchFirst")
-            BigButton(title: "Start run", icon: "figure.run", color: Theme.blue) {
+            .padding(.horizontal, 18).panel(radius: 22)
+
+            BigButton(title: "Start run", icon: "play.fill", color: Theme.blue) {
                 activeRun = RunLaunch(stepID: step.id, workout: workout)
-            }
-            .accessibilityIdentifier("run.start")
-            Text("Walk if pain rises, exceeds 2/10 or changes your stride.")
-                .font(.footnote).foregroundStyle(.secondary)
+            }.accessibilityIdentifier("run.start")
         }
-        .padding(20).panel(radius: 26, tint: Theme.blue)
     }
 
-    private func info(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            SmallLabel(title: label)
-            Text(value).font(Theme.numerals(19)).monospacedDigit()
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// The whole run as coloured segments, proportional to time. The stretch is one segment.
-    private func timelineBar(_ workout: Workout) -> some View {
-        var segments: [(kind: PhaseKind, seconds: Int)] = []
-        for phase in workout.phases {
-            let kind: PhaseKind = phase.isStretch ? .stretch : phase.kind
-            if phase.isStretch, let last = segments.last, last.kind == .stretch {
-                segments[segments.count - 1].seconds += phase.duration
-            } else {
-                segments.append((kind, phase.duration))
+    private var planSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    planList
+                    rulesCard
+                }
+                .padding(20).frame(maxWidth: 620).frame(maxWidth: .infinity)
             }
-        }
-        let total = Double(max(1, segments.reduce(0) { $0 + $1.seconds }))
-        let spacing: CGFloat = 2
-        return GeometryReader { geo in
-            let usable = max(0, geo.size.width - spacing * CGFloat(max(0, segments.count - 1)))
-            HStack(spacing: spacing) {
-                ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
-                    Capsule().fill(Theme.color(segment.kind))
-                        .frame(width: usable * CGFloat(Double(segment.seconds) / total))
+            .background(AmbientBackground())
+            .navigationTitle("Training plan").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showPlan = false }
                 }
             }
-            .frame(width: geo.size.width, alignment: .leading)
+            .confirmationDialog(choosing.map { "Make \($0.title) your next run?\n\($0.detail)" } ?? "",
+                                isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
+                                titleVisibility: .visible) {
+                Button("Set as next run") {
+                    if let choosing { store.runStepID = choosing.id; verdict = nil; showPlan = false }
+                    choosing = nil
+                }
+                Button("Cancel", role: .cancel) { choosing = nil }
+            }
         }
-        .frame(height: 7)
-        .clipShape(Capsule())
-        .accessibilityHidden(true)
     }
 
     private var rulesCard: some View {
@@ -193,7 +183,7 @@ struct RunView: View {
         let phase = browsingPhase ?? step.phase
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                SmallLabel(title: "Training plan")
+                SmallLabel(title: "0% incline")
                 Spacer()
                 Text("Current · Phase \(step.phase)").font(.caption.weight(.medium)).foregroundStyle(Theme.blue)
             }.padding(.horizontal, 4)
@@ -212,7 +202,7 @@ struct RunView: View {
             }
             .padding(.bottom, 8).panel(radius: 22)
             VStack(alignment: .leading, spacing: 5) {
-                Text("Tap a step to change your next run.").font(.subheadline.weight(.medium))
+                Text("Select a step · times exclude stretching").font(.subheadline.weight(.medium))
                 Text("Includes a 5 min warm-up at 5 km/h, 5 seconds to get ready before each run interval and a 5 min cool-down at 4.5 km/h.")
                     .font(.footnote).foregroundStyle(.secondary)
             }.padding(.horizontal, 4)

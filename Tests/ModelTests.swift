@@ -395,3 +395,18 @@ final class RunBridgeTests: XCTestCase {
         XCTAssertEqual(RunPlan.steps[RunPlan.nextIndex(from: bridge, verdict: .green)].id, "p2-1")
     }
 }
+
+extension RunBridgeTests {
+    func testOneMinuteWalksUntilContinuousRunning() {
+        let intervals = RunPlan.steps.filter { $0.phase <= 2 }
+        XCTAssertEqual(intervals.map { $0.workout.rounds }, [5, 5, 5, 5, 4, 3, 2, 2])
+        for (index, step) in intervals.enumerated() {
+            let walks = step.workout.phases.filter { $0.kind == .rest }
+            XCTAssertEqual(walks.map(\.duration), Array(repeating: index < 3 ? 120 : 60,
+                                                       count: step.workout.rounds - 1), step.id)
+        }
+        for step in RunPlan.steps where step.phase > 2 {
+            XCTAssertFalse(step.workout.phases.contains { $0.kind == .rest })
+        }
+    }
+}
