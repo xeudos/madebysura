@@ -147,7 +147,7 @@ struct GymSessionScreen: View {
 
     private func ring<Content: View>(compact: Bool, width: CGFloat, @ViewBuilder content: () -> Content) -> some View {
         let size = min(width - 48, compact ? 230 : 280)
-        return ProgressRing(progress: session.phaseProgress, color: color, lineWidth: compact ? 5 : 7) { content() }
+        return ProgressRing(progress: session.phaseProgress, color: color, lineWidth: compact ? 9 : 11) { content() }
             .frame(width: size, height: size)
     }
 
@@ -206,7 +206,7 @@ struct GymSessionScreen: View {
                     }
 
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .dividedRow()
+                    .padding(14).glass(radius: 20)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
@@ -252,7 +252,7 @@ struct GymSessionScreen: View {
             weightControl(item: item, large: false)
             if item < session.items.count, !session.switchOptions(for: item).isEmpty { switchMenu(item: item) }
         }
-        .dividedRow()
+        .padding(16).glass(radius: 22)
     }
 
     private func liftView(item: Int, set: Int, compact: Bool) -> some View {
@@ -272,7 +272,7 @@ struct GymSessionScreen: View {
             }
             .padding(.top, compact ? 4 : 18)
             weightControl(item: item, large: true)
-                .padding(.vertical, 8)
+                .padding(12).glass(radius: 22)
             HStack(spacing: 16) {
                 Label(clockText(session.liftSeconds), systemImage: "stopwatch")
                     .font(Theme.numerals(15, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
@@ -349,7 +349,7 @@ struct GymSessionScreen: View {
                             }
                         }
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading).dividedRow()
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(14).glass(radius: 22)
             }
             VStack(alignment: .leading, spacing: 14) {
                 SmallLabel(title: "Tap to (de)select · hold a name to change it · +/− fixes the weight")
@@ -398,7 +398,7 @@ struct GymSessionScreen: View {
                         }
                     }
                 }
-            }.frame(maxWidth: .infinity, alignment: .leading).dividedRow()
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(14).glass(radius: 22)
         }
     }
 
@@ -436,7 +436,7 @@ struct GymSessionScreen: View {
                 }
                 HStack(spacing: 12) {
                     BigButton(title: session.running ? "Pause" : "Resume",
-                              icon: session.running ? "pause.fill" : "play.fill") { session.toggle() }
+                              icon: session.running ? "pause.fill" : "play.fill", color: color) { session.toggle() }
                     SecondaryButton(title: "Skip") { session.skip() }
                         .accessibilityIdentifier("gym.skip")
                 }
@@ -447,7 +447,7 @@ struct GymSessionScreen: View {
             }
         }
         .frame(maxWidth: 620).frame(maxWidth: .infinity)
-        .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 12).background(Theme.background)
+        .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 12).background(.regularMaterial)
     }
 
     private func close(save: Bool) {

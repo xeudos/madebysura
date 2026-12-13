@@ -117,6 +117,12 @@ final class GymDashboardTests: XCTestCase {
         if !save.isHittable { app.swipeUp() }
         save.tap()
         XCTAssertTrue(app.staticTexts["Bouldering logged"].waitForExistence(timeout: 8))
+        app.buttons["Done"].tap()
+        XCTAssertTrue(climb.waitForExistence(timeout: 8))
+        let updated = XCTAttachment(screenshot: app.screenshot())
+        updated.name = "Gym after activity"
+        updated.lifetime = .keepAlways
+        add(updated)
     }
 }
 

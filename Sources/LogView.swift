@@ -69,12 +69,12 @@ struct LogView: View {
                         Text("Progress").tag(1)
                         Text("Pain").tag(2)
                     }.pickerStyle(.segmented)
+                    if mode == 0 { TrainingSummary() }
                     if store.logs.isEmpty {
                         ContentUnavailableView("Nothing logged yet", systemImage: "chart.line.uptrend.xyaxis",
                             description: Text("Finish a workout or log bouldering from Gym."))
                             .padding(.top, 40)
                     } else if mode == 0 {
-                        TrainingSummary()
                         sessions
                     } else if mode == 1 {
                         progress
@@ -150,6 +150,12 @@ struct LogView: View {
 
     private func sessionHeader(_ log: SessionLog) -> some View {
         HStack(spacing: 12) {
+            switch log.kind {
+            case .run: ActivityMark(icon: "figure.run", tint: Theme.blue)
+            case .gym: ActivityMark(icon: "dumbbell.fill", tint: Theme.lime)
+            case .bouldering: ActivityMark(icon: "figure.climbing", tint: Theme.purple)
+            case .timer: ActivityMark(icon: "timer", tint: Theme.orange)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(log.title).font(.body.weight(.medium)).multilineTextAlignment(.leading)
                 Text(log.date, format: .dateTime.weekday().day().month().hour().minute())
@@ -198,7 +204,7 @@ struct LogView: View {
                         Image(systemName: "magnifyingglass").foregroundStyle(Theme.accent)
                         Text(selected).font(.headline).foregroundStyle(.primary)
                         Spacer()
-                    }.frame(minHeight: 44).dividedRow()
+                    }.frame(minHeight: 44).padding(.horizontal, 14).padding(.vertical, 4).glass(radius: 18)
                 }.buttonStyle(PressStyle())
                 .sheet(isPresented: $searchProgress) {
                     ProgressSearch(names: names, selection: $exerciseName)
@@ -307,17 +313,19 @@ struct TrainingSummary: View {
         let volume = Achievements.totalVolume(store.logs)
         return VStack(spacing: 12) {
             HStack(spacing: 8) {
-                metric("\(week)/\(store.weeklyGoal)", "This week")
-                metric("\(streak)", streak == 1 ? "Week streak" : "Weeks in a row")
-                metric("\(records)", "Records")
+                metric("target", Theme.lime, "\(week)/\(store.weeklyGoal)", "This week")
+                metric("flame.fill", Theme.orange, "\(streak)", "Streak (wk)")
+                metric("trophy.fill", Theme.purple, "\(records)", "Records")
             }
+            Divider()
             Text("\(store.logs.count) sessions · \(formatThousands(volume)) kg lifted")
                 .font(.footnote).foregroundStyle(.secondary)
-        }.dividedRow()
+        }.padding(18).glass(radius: 24)
     }
 
-    private func metric(_ value: String, _ label: String) -> some View {
+    private func metric(_ icon: String, _ tint: Color, _ value: String, _ label: String) -> some View {
         VStack(spacing: 4) {
+            Image(systemName: icon).foregroundStyle(tint).font(.title3).padding(.bottom, 4)
             Text(value).font(.title2.weight(.medium).monospacedDigit())
             Text(label).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)

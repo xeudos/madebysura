@@ -25,6 +25,12 @@ enum Achievements {
         calendar.dateInterval(of: .weekOfYear, for: date)?.start ?? calendar.startOfDay(for: date)
     }
 
+    static func activeDays(_ logs: [SessionLog], now: Date = Date()) -> Set<Date> {
+        let start = weekStart(now)
+        return Set(logs.filter { $0.date >= start && $0.date <= now }
+            .map { calendar.startOfDay(for: $0.date) })
+    }
+
     static func sessionsThisWeek(_ logs: [SessionLog], now: Date = Date()) -> Int {
         let start = weekStart(now)
         return logs.filter { $0.date >= start && $0.date <= now.addingTimeInterval(1) }.count

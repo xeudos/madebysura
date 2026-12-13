@@ -11,7 +11,7 @@ struct ContentView: View {
             LogView().tabItem { Label("Log", systemImage: "chart.line.uptrend.xyaxis") }.tag(3)
             SettingsView().tabItem { Label("Settings", systemImage: "slider.horizontal.3") }.tag(4)
         }
-        .tint(Theme.accent)
+        .tint(tab == 1 ? Theme.blue : Theme.accent)
         .sensoryFeedback(.selection, trigger: tab) { _, _ in store.haptics }
         .alert("Storage unavailable", isPresented: Binding(
             get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } }
@@ -107,7 +107,7 @@ struct TimerHome: View {
                     .disabled(store.draft.validationMessage != nil)
 
                     .padding(.horizontal, Theme.gutter).padding(.top, 10).padding(.bottom, 12)
-                    .frame(maxWidth: 600).frame(maxWidth: .infinity).background(Theme.background)
+                    .frame(maxWidth: 600).frame(maxWidth: .infinity).background(.regularMaterial)
             }
             .sheet(item: $editing) { ref in
                 BlockEditor(block: binding(ref)) .presentationDetents([.medium, .large])
@@ -135,8 +135,11 @@ struct TimerHome: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: 12) {
             TextField("Timer name", text: $store.draft.name).font(.title2.weight(.medium))
+            if store.draft.timedDuration > 0 {
+                WorkoutProfile(workout: store.draft).frame(height: 34)
+            }
             Stepper("Rounds · \(store.draft.rounds)", value: $store.draft.rounds, in: 1...99)
-        }.padding(.vertical, 8)
+        }.padding(16).glass(radius: 22)
     }
 
     private func sectionHeader(_ section: BlockSection) -> some View {
@@ -148,6 +151,7 @@ struct TimerHome: View {
     private func row(_ block: TimerBlock, section: BlockSection) -> some View {
         return Button { editing = BlockRef(id: block.id, section: section) } label: {
             HStack(spacing: 13) {
+                ActivityMark(icon: Theme.icon(block.kind.phase), tint: Theme.color(block.kind.phase))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(block.label).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
                     if block.kind == .exercise {
@@ -161,7 +165,7 @@ struct TimerHome: View {
                 }
                 Spacer(minLength: 8)
                 if block.kind != .exercise {
-                    Text(clockText(block.duration)).font(.body.monospacedDigit()).foregroundStyle(.primary)
+                    Text(clockText(block.duration)).font(.body.weight(.medium).monospacedDigit()).foregroundStyle(Theme.color(block.kind.phase))
                 }
                 Image(systemName: "chevron.right").font(.caption.weight(.medium)).foregroundStyle(.tertiary)
             }

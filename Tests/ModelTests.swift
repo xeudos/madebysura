@@ -410,3 +410,14 @@ extension RunBridgeTests {
         }
     }
 }
+
+extension ActivityTests {
+    func testWeeklyRingCountsSessionsWhileCalendarCountsDays() {
+        let now = Date()
+        let old = Achievements.weekStart(now).addingTimeInterval(-1)
+        let logs = [SessionLog.bouldering(at: now), SessionLog.bouldering(at: now),
+                    SessionLog.bouldering(at: old), SessionLog.bouldering(at: now.addingTimeInterval(3600))]
+        XCTAssertEqual(Achievements.sessionsThisWeek(logs, now: now), 2)
+        XCTAssertEqual(Achievements.activeDays(logs, now: now), [Achievements.calendar.startOfDay(for: now)])
+    }
+}

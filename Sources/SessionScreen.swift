@@ -49,7 +49,7 @@ struct SessionScreen: View {
                         Text("8 reps · Tap Exercise done when finished").foregroundStyle(.secondary)
                     } else {
                         PhaseLabel(title: kind.title, color: color)
-                        ProgressRing(progress: session.snapshot.phaseProgress, color: color, lineWidth: compact ? 5 : 7) {
+                        ProgressRing(progress: session.snapshot.phaseProgress, color: color, lineWidth: compact ? 9 : 11) {
                             VStack(spacing: 4) {
                                 Text(clockText(session.snapshot.remaining))
                                     .font(Theme.numerals(compact ? 72 : 88, weight: .heavy))
@@ -79,6 +79,7 @@ struct SessionScreen: View {
                             .padding(.horizontal, 4)
                         if let next = session.nextPhase {
                             HStack(spacing: 12) {
+                                ActivityMark(icon: Theme.icon(next.kind), tint: Theme.color(next.kind))
                                 VStack(alignment: .leading, spacing: 2) {
                                     SmallLabel(title: "Next")
                                     Text(next.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
@@ -86,7 +87,7 @@ struct SessionScreen: View {
                                 Spacer()
                                 Text(next.exerciseID == nil ? clockText(next.duration) : "Untimed").font(Theme.numerals(16, weight: .semibold))
                                     .monospacedDigit().foregroundStyle(.secondary)
-                            }.dividedRow()
+                            }.padding(14).glass(radius: 21)
                         }
                     }
                     Spacer(minLength: 0)
@@ -177,7 +178,7 @@ struct SessionScreen: View {
                 PainScorePicker(title: "Right after", value: $pain.rightAfter)
                 Text("Add your morning scores later in the Log tab.")
                     .font(.footnote).foregroundStyle(.secondary)
-            }.dividedRow()
+            }.padding(16).glass(radius: 22)
         }
     }
 
@@ -206,7 +207,7 @@ struct SessionScreen: View {
                 }
                 HStack(spacing: 12) {
                     BigButton(title: session.running ? "Pause" : "Resume",
-                              icon: session.running ? "pause.fill" : "play.fill") {
+                              icon: session.running ? "pause.fill" : "play.fill", color: color) {
                         session.toggle()
                     }.accessibilityIdentifier("session.primary")
                     SecondaryButton(title: "Skip") { session.requestSkip() }
@@ -217,7 +218,7 @@ struct SessionScreen: View {
             }
         }
         .frame(maxWidth: 620).frame(maxWidth: .infinity)
-        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 12).background(Theme.background)
+        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 12).background(.regularMaterial)
     }
     private func metric(_ value: String, label: String) -> some View {
         VStack(spacing: 6) {

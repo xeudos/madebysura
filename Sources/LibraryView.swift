@@ -52,6 +52,7 @@ struct LibraryView: View {
 
     private func card(_ workout: Workout) -> some View {
         HStack(spacing: 15) {
+            ActivityMark(icon: workout.loop.contains { $0.kind == .stretch } ? "figure.flexibility" : "timer", tint: Theme.mint)
             VStack(alignment: .leading, spacing: 7) {
                 Text(workout.name).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
                 Text("\(workout.rounds) rounds · \(workout.before.count + workout.loop.count + workout.after.count) blocks")
