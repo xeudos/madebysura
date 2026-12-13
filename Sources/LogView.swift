@@ -4,6 +4,7 @@ import Charts
 /// 0–10 picker. The important line in the plan sits between 2 and 3.
 struct PainScorePicker: View {
     let title: String
+    @Environment(\.colorScheme) private var scheme
     @Binding var value: Int?
 
     private func color(_ score: Int) -> Color {
@@ -15,23 +16,24 @@ struct PainScorePicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(title).font(.system(size: 14, weight: .semibold))
+                Text(title).font(.subheadline.weight(.medium))
                 Spacer()
                 if let value {
                     Text(value <= 2 ? "Keep going" : (value == 3 ? "Stop running, walk" : "Stop"))
                         .font(.system(size: 11, weight: .bold)).foregroundStyle(color(value))
                 }
             }
-            HStack(spacing: 4) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 5)], spacing: 5) {
                 ForEach(0...10, id: \.self) { score in
                     Button { value = value == score ? nil : score } label: {
                         Text("\(score)").font(Theme.numerals(13, weight: .bold)).monospacedDigit()
-                            .frame(maxWidth: .infinity).frame(height: 32)
-                            .foregroundStyle(value == score ? Color.black.opacity(0.85) : .primary)
-                            .background(value == score ? color(score) : Color.primary.opacity(0.08),
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .foregroundStyle(value == score ? (scheme == .dark ? Color.black : Color.white) : Color.primary)
+                            .background(value == score ? Theme.accent : Theme.surface,
                                         in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     }.buttonStyle(.plain)
                         .accessibilityLabel("\(title) \(score) out of 10")
+                        .accessibilityAddTraits(value == score ? .isSelected : [])
                 }
             }
         }
@@ -42,6 +44,7 @@ struct LogView: View {
     @EnvironmentObject private var store: WorkoutStore
     @State private var searchProgress = false
     @State private var mode = 0
+    @State private var expanded = Set<UUID>()
     @State private var exerciseName = ""
     @State private var editingPain: SessionLog?
 
@@ -71,7 +74,7 @@ struct LogView: View {
                             description: Text("Finish a workout or log bouldering from Gym."))
                             .padding(.top, 40)
                     } else if mode == 0 {
-                        TrophyCard()
+                        TrainingSummary()
                         sessions
                     } else if mode == 1 {
                         progress
@@ -79,11 +82,11 @@ struct LogView: View {
                         painHistory
                     }
                 }
-                .padding(.horizontal, 20).padding(.vertical, 12)
+                .padding(.horizontal, Theme.gutter).padding(.vertical, 12)
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
             }
-            .background(AmbientBackground())
-            .navigationTitle("Log")
+            .background(Theme.background)
+            .navigationTitle("Log").navigationBarTitleDisplayMode(.inline)
             .sheet(item: $editingPain) { log in
                 PainEditor(log: log).presentationDetents([.medium, .large])
             }
@@ -93,25 +96,22 @@ struct LogView: View {
     // MARK: Sessions
 
     private var sessions: some View {
-        LazyVStack(spacing: 10) {
+        LazyVStack(spacing: 0) {
             ForEach(store.logs) { log in
                 VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 12) {
-                        let tint = log.kind == .bouldering ? Theme.purple : (log.kind == .run ? Theme.blue : Theme.accent)
-                        Image(systemName: log.kind == .bouldering ? "figure.climbing" : (log.kind == .run ? "figure.run" : "dumbbell.fill"))
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(tint)
-                            .frame(width: 40, height: 40)
-                            .glass(tint, radius: 20)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(log.title).font(.system(size: 16, weight: .bold, design: .rounded))
-                            Text(log.date, format: .dateTime.weekday(.wide).day().month().hour().minute())
-                                .font(.system(size: 12)).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if log.duration > 0 { Text(minutesText(log.duration)).font(Theme.numerals(14)).foregroundStyle(.secondary) }
+                    if log.exercises.isEmpty {
+                        sessionHeader(log)
+                    } else {
+                        Button {
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                if expanded.contains(log.id) { expanded.remove(log.id) }
+                                else { expanded.insert(log.id) }
+                            }
+                        } label: { sessionHeader(log) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(expanded.contains(log.id) ? "Hide exercises" : "Show exercises")
                     }
-                    if log.kind != .run {
+                    if expanded.contains(log.id) {
                         ForEach(log.exercises) { entry in
                             HStack {
                                 Text(entry.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
@@ -130,12 +130,12 @@ struct LogView: View {
                         if !pain.isComplete {
                             Button { editingPain = log } label: {
                                 Label("Add morning scores", systemImage: "sunrise")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.footnote.weight(.medium))
                             }.buttonStyle(.bordered).tint(Theme.ready)
                         }
                     }
                 }
-                .padding(16).panel()
+                .dividedRow()
                 .contextMenu {
                     if log.kind == .run {
                         Button { editingPain = log } label: { Label("Edit pain scores", systemImage: "pencil") }
@@ -148,6 +148,24 @@ struct LogView: View {
         }
     }
 
+    private func sessionHeader(_ log: SessionLog) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(log.title).font(.body.weight(.medium)).multilineTextAlignment(.leading)
+                Text(log.date, format: .dateTime.weekday().day().month().hour().minute())
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if log.duration > 0 {
+                Text(minutesText(log.duration)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            if !log.exercises.isEmpty {
+                Image(systemName: expanded.contains(log.id) ? "chevron.up" : "chevron.down")
+                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }
+        }.frame(minHeight: 44).tapArea()
+    }
+
     private func painSummary(_ pain: PainCheck) -> some View {
         HStack(spacing: 8) {
             painChip("Last", pain.lastInterval)
@@ -158,11 +176,11 @@ struct LogView: View {
     }
     private func painChip(_ label: String, _ value: Int?) -> some View {
         VStack(spacing: 3) {
-            Text(label).font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+            Text(label).font(.caption).foregroundStyle(.secondary)
             Text(value.map { "\($0)" } ?? "–").font(Theme.numerals(16, weight: .heavy))
                 .foregroundStyle(value.map { $0 <= 2 ? Theme.success : ($0 == 3 ? Theme.ready : Theme.red) } ?? .secondary)
         }.frame(maxWidth: .infinity).padding(.vertical, 8)
-            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
     }
 
     // MARK: Progress
@@ -180,7 +198,7 @@ struct LogView: View {
                         Image(systemName: "magnifyingglass").foregroundStyle(Theme.accent)
                         Text(selected).font(.headline).foregroundStyle(.primary)
                         Spacer()
-                    }.padding(14).glass(radius: 18)
+                    }.frame(minHeight: 44).dividedRow()
                 }.buttonStyle(PressStyle())
                 .sheet(isPresented: $searchProgress) {
                     ProgressSearch(names: names, selection: $exerciseName)
@@ -189,7 +207,7 @@ struct LogView: View {
                     let change = last.weight - first.weight
                     Text(change == 0 ? "Steady at \(formatKg(last.weight)) kg"
                          : "\(change > 0 ? "+" : "")\(formatKg(change)) kg since \(first.date.formatted(.dateTime.day().month()))")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(change > 0 ? Theme.success : .secondary)
                 }
                 Chart {
@@ -209,10 +227,10 @@ struct LogView: View {
                         Text(point.date, format: .dateTime.day().month().year())
                         Spacer()
                         Text("\(formatKg(point.weight)) kg × \(point.reps)").monospacedDigit()
-                    }.font(.system(size: 13)).foregroundStyle(.secondary)
+                    }.font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .padding(18).panel()
+            .padding(.vertical, 8)
         }
     }
 
@@ -240,8 +258,8 @@ struct LogView: View {
                 .chartYScale(domain: 0...10)
                 .frame(height: 200)
                 Text("The line marks the 2–3 boundary: up to 2 you keep going, 3 or more you stop running.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-            }.padding(18).panel()
+                    .font(.caption).foregroundStyle(.secondary)
+            }.padding(.vertical, 8)
         }
     }
 }
@@ -257,14 +275,14 @@ private struct PainEditor: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Text(log.date, format: .dateTime.weekday(.wide).day().month())
-                        .font(.system(size: 13)).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.secondary)
                     PainScorePicker(title: "Last interval", value: $pain.lastInterval)
                     PainScorePicker(title: "Right after", value: $pain.rightAfter)
                     PainScorePicker(title: "Next morning, on waking", value: $pain.onWaking)
                     PainScorePicker(title: "An hour later", value: $pain.hourLater)
                 }.padding(20)
             }
-            .background(AmbientBackground())
+            .background(Theme.background)
             .navigationTitle(log.title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -279,7 +297,7 @@ private struct PainEditor: View {
 
 
 /// Streak, weekly goal, sessions and records at a glance.
-struct TrophyCard: View {
+struct TrainingSummary: View {
     @EnvironmentObject private var store: WorkoutStore
 
     var body: some View {
@@ -287,29 +305,22 @@ struct TrophyCard: View {
         let streak = Achievements.weekStreak(store.logs)
         let records = Achievements.bests(store.logs).count
         let volume = Achievements.totalVolume(store.logs)
-        return VStack(spacing: 14) {
-            HStack(spacing: 10) {
-                tile("flame.fill", Theme.red, "\(streak)", streak == 1 ? "week streak" : "weeks streak")
-                tile("target", Theme.lime, "\(week)/\(store.weeklyGoal)", "this week")
-                tile("trophy.fill", Theme.orange, "\(records)", "records")
+        return VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                metric("\(week)/\(store.weeklyGoal)", "This week")
+                metric("\(streak)", streak == 1 ? "Week streak" : "Weeks in a row")
+                metric("\(records)", "Records")
             }
-            HStack {
-                Label("\(store.logs.count) sessions", systemImage: "checkmark.seal.fill")
-                Spacer()
-                Label("\(formatThousands(volume)) kg lifted", systemImage: "scalemass.fill")
-            }
-            .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-        }
-        .padding(16).panel()
+            Text("\(store.logs.count) sessions · \(formatThousands(volume)) kg lifted")
+                .font(.footnote).foregroundStyle(.secondary)
+        }.dividedRow()
     }
 
-    private func tile(_ icon: String, _ color: Color, _ value: String, _ label: String) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(color)
-            Text(value).font(Theme.numerals(22)).monospacedDigit()
-            Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 12).glass(color, radius: 18)
+    private func metric(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value).font(.title2.weight(.medium).monospacedDigit())
+            Text(label).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
     }
 }
 

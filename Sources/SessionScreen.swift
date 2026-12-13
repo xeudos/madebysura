@@ -44,12 +44,12 @@ struct SessionScreen: View {
                     } else if session.finished {
                         finishedView
                     } else if session.waitingForExercise {
-                        PhasePill(title: "Exercise", color: color, icon: "dumbbell")
+                        PhaseLabel(title: "Exercise", color: color)
                         Text(session.phase?.name ?? "Exercise").font(.largeTitle.bold())
                         Text("8 reps · Tap Exercise done when finished").foregroundStyle(.secondary)
                     } else {
-                        PhasePill(title: kind.title, color: color, icon: Theme.icon(kind))
-                        ProgressRing(progress: session.snapshot.phaseProgress, color: color, lineWidth: compact ? 12 : 16) {
+                        PhaseLabel(title: kind.title, color: color)
+                        ProgressRing(progress: session.snapshot.phaseProgress, color: color, lineWidth: compact ? 5 : 7) {
                             VStack(spacing: 4) {
                                 Text(clockText(session.snapshot.remaining))
                                     .font(Theme.numerals(compact ? 72 : 88, weight: .heavy))
@@ -57,7 +57,7 @@ struct SessionScreen: View {
                                     .contentTransition(.numericText(countsDown: true))
                                     .accessibilityLabel("\(session.snapshot.remaining) seconds remaining")
                                 if let subtitle {
-                                    Text(subtitle).font(.system(size: 16, weight: .semibold, design: .rounded))
+                                    Text(subtitle).font(.body.weight(.medium))
                                         .foregroundStyle(subtitle == "Paused" ? AnyShapeStyle(.secondary) : AnyShapeStyle(color))
                                         .multilineTextAlignment(.center).lineLimit(2).padding(.horizontal, 30)
                                 }
@@ -73,15 +73,12 @@ struct SessionScreen: View {
                             } else {
                                 metric("\(min(session.workout.rounds, max(1, session.phase?.round ?? 1)))/\(session.workout.rounds)", label: "Round")
                             }
-                            metric(clockText(session.snapshot.totalRemaining - session.phases.dropFirst(session.snapshot.index).filter { $0.exerciseID != nil }.count), label: "Timed left")
+                            metric(clockText(session.snapshot.totalRemaining - session.phases.dropFirst(session.snapshot.index).filter { $0.exerciseID != nil }.count), label: "Time left")
                         }
                         SwiftUI.ProgressView(value: session.snapshot.progress).tint(color)
                             .padding(.horizontal, 4)
                         if let next = session.nextPhase {
                             HStack(spacing: 12) {
-                                Image(systemName: Theme.icon(next.kind)).font(.system(size: 14, weight: .bold))
-                                    .foregroundStyle(Theme.color(next.kind)).frame(width: 34, height: 34)
-                                    .background(Theme.color(next.kind).opacity(0.14), in: Circle())
                                 VStack(alignment: .leading, spacing: 2) {
                                     SmallLabel(title: "Next")
                                     Text(next.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
@@ -89,7 +86,7 @@ struct SessionScreen: View {
                                 Spacer()
                                 Text(next.exerciseID == nil ? clockText(next.duration) : "Untimed").font(Theme.numerals(16, weight: .semibold))
                                     .monospacedDigit().foregroundStyle(.secondary)
-                            }.padding(14).panel(radius: 20)
+                            }.dividedRow()
                         }
                     }
                     Spacer(minLength: 0)
@@ -101,7 +98,7 @@ struct SessionScreen: View {
         }
         // Controls live outside the scroll content, so text, errors and display size cannot push them off screen.
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
-        .background(PhaseBackdrop(color: session.preparing ? Theme.accent : color))
+        .background(Theme.background)
         .overlay {
             if session.finished && onComplete == nil { ConfettiBurst(trigger: 0).ignoresSafeArea() }
         }
@@ -137,9 +134,8 @@ struct SessionScreen: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
-                SmallLabel(title: "Interval")
                 Text(session.workout.name.isEmpty ? "My intervals" : session.workout.name)
-                    .font(.system(size: 17, weight: .bold, design: .rounded)).lineLimit(1)
+                    .font(.headline).lineLimit(1)
             }
             Spacer()
             RoundIconButton(icon: "xmark") {
@@ -153,7 +149,7 @@ struct SessionScreen: View {
         Image(systemName: "checkmark.circle.fill")
             .font(.system(size: 72, weight: .regular)).foregroundStyle(Theme.success)
             .symbolEffect(.bounce, value: session.finished)
-        Text(cheer).font(.system(size: 30, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
+        Text(cheer).font(.system(size: 30, weight: .semibold)).multilineTextAlignment(.center)
         Text("Session complete").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
         if !celebrations.isEmpty { CelebrationCards(celebrations: celebrations) }
         Text(clockText(Int(session.actualSeconds.rounded())))
@@ -172,7 +168,7 @@ struct SessionScreen: View {
                             .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading).tapArea()
                     }.buttonStyle(.plain)
                 }
-            }.padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
+            }.frame(maxWidth: .infinity, alignment: .leading).dividedRow()
         }
         if session.workout.trackPain {
             VStack(alignment: .leading, spacing: 16) {
@@ -181,40 +177,39 @@ struct SessionScreen: View {
                 PainScorePicker(title: "Right after", value: $pain.rightAfter)
                 Text("Add your morning scores later in the Log tab.")
                     .font(.footnote).foregroundStyle(.secondary)
-            }.padding(18).panel()
+            }.dividedRow()
         }
     }
 
     private var controls: some View {
         VStack(spacing: 10) {
             if session.finished {
-                BigButton(title: session.workout.trackPain || !session.completedExercises.isEmpty ? "Save and close" : "Done", icon: "checkmark",
-                          color: Theme.success) { close() }
+                BigButton(title: session.workout.trackPain || !session.completedExercises.isEmpty ? "Save and close" : "Done", icon: "checkmark") { close() }
             } else if session.waitingForExercise {
                 HStack(spacing: 12) {
-                    BigButton(title: "Exercise done", icon: "checkmark", color: color) { session.finishExercise() }
-                    GlassButton(title: "Skip", icon: "forward.end.fill") { session.requestSkip() }
+                    BigButton(title: "Exercise done", icon: "checkmark") { session.finishExercise() }
+                    SecondaryButton(title: "Skip") { session.requestSkip() }
                 }
             } else if !session.preparing {
                 if session.inStretch {
                     Button { session.skipStretch() } label: {
                         Label(onComplete == nil ? "Skip stretch" : "Skip stretch, start workout", systemImage: "forward.fill")
-                            .font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Theme.stretch)
-                            .padding(.horizontal, 16).frame(minHeight: 38).glass(Theme.stretch, radius: 19)
+                            .font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.stretch)
+                            .padding(.horizontal, 16).frame(minHeight: 44).tapArea()
                     }.buttonStyle(PressStyle()).accessibilityIdentifier("session.skipStretch")
                 } else {
                     Button { session.restartInterval() } label: {
                         Label("Restart interval", systemImage: "arrow.counterclockwise")
-                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                             .padding(.horizontal, 24).frame(minHeight: 44).tapArea()
                     }.buttonStyle(.plain).accessibilityIdentifier("session.restart")
                 }
                 HStack(spacing: 12) {
                     BigButton(title: session.running ? "Pause" : "Resume",
-                              icon: session.running ? "pause.fill" : "play.fill", color: color) {
+                              icon: session.running ? "pause.fill" : "play.fill") {
                         session.toggle()
                     }.accessibilityIdentifier("session.primary")
-                    GlassButton(title: "Skip", icon: "forward.end.fill") { session.requestSkip() }
+                    SecondaryButton(title: "Skip") { session.requestSkip() }
                         .accessibilityLabel("Skip interval")
                         .accessibilityHint("Goes straight to the next interval.")
                         .accessibilityIdentifier("session.skip")
@@ -222,13 +217,13 @@ struct SessionScreen: View {
             }
         }
         .frame(maxWidth: 620).frame(maxWidth: .infinity)
-        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 12)
+        .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 12).background(Theme.background)
     }
     private func metric(_ value: String, label: String) -> some View {
         VStack(spacing: 6) {
             SmallLabel(title: label)
             Text(value).font(Theme.numerals(22, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-        }.frame(maxWidth: .infinity).padding(.vertical, 13).panel(radius: 20)
+        }.frame(maxWidth: .infinity).padding(.vertical, 6)
     }
     private func close() {
         if session.finished && session.workout.trackPain && !logged {

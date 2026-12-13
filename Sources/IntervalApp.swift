@@ -13,11 +13,18 @@ struct IntervalApp: App {
         ContentView()
         #endif
     }
+    private var appearance: ColorScheme? {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--preview-light") { return .light }
+        if ProcessInfo.processInfo.arguments.contains("--preview-dark") { return .dark }
+        #endif
+        return store.appearance.colorScheme
+    }
     var body: some Scene {
         WindowGroup {
             root
                 .environmentObject(store)
-                .preferredColorScheme(store.appearance.colorScheme)
+                .preferredColorScheme(appearance)
                 .tint(Theme.accent)
         }
     }

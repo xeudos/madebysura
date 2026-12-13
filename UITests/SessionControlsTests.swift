@@ -119,3 +119,24 @@ final class GymDashboardTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Bouldering logged"].waitForExistence(timeout: 8))
     }
 }
+
+final class AppearanceTests: XCTestCase {
+    func testMainTabsInBothAppearances() {
+        for scheme in ["light", "dark"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--preview-" + scheme]
+            app.launch()
+            for tab in ["Gym", "Run", "Timer", "Log", "Settings"] {
+                let button = app.tabBars.buttons[tab]
+                XCTAssertTrue(button.waitForExistence(timeout: 12))
+                button.tap()
+                XCTAssertTrue(app.navigationBars[tab].waitForExistence(timeout: 8))
+                let shot = XCTAttachment(screenshot: app.screenshot())
+                shot.name = scheme + "-" + tab
+                shot.lifetime = .keepAlways
+                add(shot)
+            }
+            app.terminate()
+        }
+    }
+}

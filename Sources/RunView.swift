@@ -32,12 +32,13 @@ struct RunView: View {
                     if let pending = store.pendingMorningRun { morningCard(pending) }
                     nextRunCard
                 }
-                .padding(.horizontal, 20).padding(.vertical, 12)
+                .padding(.horizontal, Theme.gutter).padding(.vertical, 12)
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
             }
-            .background(AmbientBackground(primary: Theme.blue, secondary: Theme.lime))
+            .background(Theme.background)
             .overlay { if verdict == .green { ConfettiBurst(trigger: 0).ignoresSafeArea() } }
-            .navigationTitle("Run")
+            .navigationTitle("Run").navigationBarTitleDisplayMode(.inline)
+            .sensoryFeedback(.selection, trigger: store.runStepID) { _, _ in store.haptics }
             .onChange(of: store.runStepID) { _, _ in browsingPhase = nil }
             .sheet(isPresented: $showPlan) { planSheet }
         }
@@ -54,9 +55,7 @@ struct RunView: View {
         let workout = sessionWorkout
         return VStack(spacing: 24) {
             VStack(spacing: 10) {
-                Image(systemName: "figure.run")
-                    .font(.system(size: 34, weight: .medium)).foregroundStyle(Theme.blue)
-                    .padding(.bottom, 8).accessibilityHidden(true)
+                SmallLabel(title: "Next run")
                 Text(step.title).font(Theme.numerals(36)).minimumScaleFactor(0.8)
                 Text(step.detail).font(.body.weight(.medium)).foregroundStyle(Theme.blue)
                 Text("\(clockText(workout.totalDuration)) total · \(clockText(step.workout.workDuration)) running")
@@ -84,9 +83,9 @@ struct RunView: View {
                     }.frame(minHeight: 58).tapArea()
                 }.buttonStyle(.plain).accessibilityIdentifier("run.plan")
             }
-            .padding(.horizontal, 18).panel(radius: 22)
+            .overlay(alignment: .top) { Divider() }.overlay(alignment: .bottom) { Divider() }
 
-            BigButton(title: "Start run", icon: "play.fill", color: Theme.blue) {
+            BigButton(title: "Start run", icon: "play.fill") {
                 activeRun = RunLaunch(stepID: step.id, workout: workout)
             }.accessibilityIdentifier("run.start")
         }
@@ -101,7 +100,7 @@ struct RunView: View {
                 }
                 .padding(20).frame(maxWidth: 620).frame(maxWidth: .infinity)
             }
-            .background(AmbientBackground())
+            .background(Theme.background)
             .navigationTitle("Training plan").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -136,27 +135,27 @@ struct RunView: View {
                 Label("Repeat", systemImage: "arrow.clockwise.circle.fill").foregroundStyle(Theme.orange)
                 Label("Step back", systemImage: "arrow.down.circle.fill").foregroundStyle(Theme.red)
             }.font(.caption.weight(.medium))
-        }.padding(18).frame(maxWidth: .infinity, alignment: .leading).panel(radius: 22)
+        }.frame(maxWidth: .infinity, alignment: .leading).dividedRow()
     }
 
     private func morningCard(_ log: SessionLog) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Label("Morning check", systemImage: "sunrise.fill")
-                .font(.system(size: 17, weight: .bold, design: .rounded)).foregroundStyle(Theme.ready)
+                .font(.headline).foregroundStyle(Theme.ready)
             Text("\(log.title) · \(log.date.formatted(.dateTime.weekday(.wide).hour().minute()))")
-                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.secondary)
             PainScorePicker(title: "On waking", value: $morning.onWaking)
             PainScorePicker(title: "An hour later", value: $morning.hourLater)
-            BigButton(title: "Save morning scores", icon: "checkmark", color: Theme.ready) {
+            BigButton(title: "Save morning scores", icon: "checkmark") {
                 var pain = log.pain ?? PainCheck()
                 pain.onWaking = morning.onWaking
                 pain.hourLater = morning.hourLater
                 withAnimation(.snappy) { verdict = store.updatePain(pain, for: log.id) }
                 morning = PainCheck()
             }
-            .disabled(morning.onWaking == nil).opacity(morning.onWaking == nil ? 0.45 : 1)
+            .disabled(morning.onWaking == nil)
         }
-        .padding(18).panel(radius: 28, tint: Theme.ready)
+        .dividedRow()
     }
 
     private func verdictBanner(_ verdict: RunVerdict) -> some View {
@@ -165,8 +164,8 @@ struct RunView: View {
             Image(systemName: verdict == .green ? "arrow.up.circle.fill" : (verdict == .orange ? "arrow.clockwise.circle.fill" : "arrow.down.circle.fill"))
                 .font(.system(size: 26)).foregroundStyle(color)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verdict.title).font(.system(size: 15, weight: .bold, design: .rounded))
-                Text("\(step.title) · \(step.detail)").font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(verdict.title).font(.system(size: 15, weight: .bold))
+                Text("\(step.title) · \(step.detail)").font(.footnote).foregroundStyle(.secondary)
             }
             Spacer()
             Button { withAnimation { self.verdict = nil } } label: {
@@ -174,7 +173,7 @@ struct RunView: View {
             }
                 .buttonStyle(.plain)
         }
-        .padding(16).panel(tint: color)
+        .dividedRow()
     }
 
     // MARK: Plan
@@ -195,12 +194,12 @@ struct RunView: View {
             }.pickerStyle(.segmented).tint(Theme.blue)
             VStack(alignment: .leading, spacing: 0) {
                 Text(RunPlan.phaseNames[phase - 1]).font(.headline)
-                    .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 10)
+                    .padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 10)
                 ForEach(RunPlan.steps.filter { $0.phase == phase }) { item in
                     stepRow(item)
                 }
             }
-            .padding(.bottom, 8).panel(radius: 22)
+            .padding(.bottom, 8)
             VStack(alignment: .leading, spacing: 5) {
                 Text("Select a step · times exclude stretching").font(.subheadline.weight(.medium))
                 Text("Includes a 5 min warm-up at 5 km/h, 5 seconds to get ready before each run interval and a 5 min cool-down at 4.5 km/h.")
@@ -219,7 +218,7 @@ struct RunView: View {
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(isCurrent ? Theme.blue : (done ? Theme.success : Color.secondary.opacity(0.5)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).font(.system(size: 15, weight: isCurrent ? .bold : .medium))
+                    Text(item.title).font(.body.weight(isCurrent ? .semibold : .regular))
                         .foregroundStyle(isCurrent ? Theme.blue : Color.primary)
                     Text(item.detail).font(.footnote).foregroundStyle(.secondary)
                 }
@@ -227,8 +226,8 @@ struct RunView: View {
                 Text(clockText(item.workout.totalDuration)).font(Theme.numerals(14)).monospacedDigit()
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(isCurrent ? Theme.blue.opacity(0.12) : Color.clear)
+            .padding(.horizontal, 8).padding(.vertical, 12)
+            .overlay(alignment: .bottom) { Divider() }
             .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityIdentifier("run.step." + item.id)
     }

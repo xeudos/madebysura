@@ -54,16 +54,16 @@ struct GymSessionScreen: View {
                     header
                     switch session.step {
                     case .getReady(let item, let set):
-                        PhasePill(title: "Get ready", color: color, icon: "hourglass")
+                        PhaseLabel(title: "Get ready", color: color)
                         ring(compact: compact, width: geometry.size.width) {
                             countdownLabel(subtitle: session.running ? "Set \(set)" : "Paused")
                         }
                         exerciseCard(item: item, set: set, title: "Up next")
                     case .lift(let item, let set):
-                        PhasePill(title: "Set \(set) of \(session.items[item].exercise.sets)", color: color, icon: "bolt.fill")
+                        PhaseLabel(title: "Set \(set) of \(session.items[item].exercise.sets)", color: color)
                         liftView(item: item, set: set, compact: compact)
                     case .rest(let item, let set):
-                        PhasePill(title: "Rest", color: color, icon: "wind")
+                        PhaseLabel(title: "Rest", color: color)
                         ring(compact: compact, width: geometry.size.width) {
                             countdownLabel(subtitle: session.running ? "Breathe" : "Paused")
                         }
@@ -85,7 +85,7 @@ struct GymSessionScreen: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
-        .background(PhaseBackdrop(color: color))
+        .background(Theme.background)
         .overlay {
             if session.step == .done { ConfettiBurst(trigger: confettiTrigger).ignoresSafeArea() }
         }
@@ -130,14 +130,14 @@ struct GymSessionScreen: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 SmallLabel(title: "Gym · \(session.gym.rawValue)")
-                Text(session.title).font(.system(size: 17, weight: .bold, design: .rounded)).lineLimit(1)
+                Text(session.title).font(.headline).lineLimit(1)
             }
             Spacer()
             if session.step != .done {
                 Text("\(session.doneSets)/\(session.totalSets) sets")
-                    .font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
+                    .font(.system(size: 12, weight: .bold)).monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10).padding(.vertical, 6).glass(radius: 14)
+
             }
             RoundIconButton(icon: "xmark") {
                 if session.step == .done { close(save: true) } else { confirmEnd = true }
@@ -147,7 +147,7 @@ struct GymSessionScreen: View {
 
     private func ring<Content: View>(compact: Bool, width: CGFloat, @ViewBuilder content: () -> Content) -> some View {
         let size = min(width - 48, compact ? 230 : 280)
-        return ProgressRing(progress: session.phaseProgress, color: color, lineWidth: compact ? 12 : 15) { content() }
+        return ProgressRing(progress: session.phaseProgress, color: color, lineWidth: compact ? 5 : 7) { content() }
             .frame(width: size, height: size)
     }
 
@@ -157,7 +157,7 @@ struct GymSessionScreen: View {
                 .font(Theme.numerals(68, weight: .heavy)).monospacedDigit().tracking(-2)
                 .minimumScaleFactor(0.4).lineLimit(1)
                 .contentTransition(.numericText(countsDown: true))
-            Text(subtitle).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(color)
+            Text(subtitle).font(.subheadline.weight(.medium)).foregroundStyle(color)
         }.padding(26)
     }
 
@@ -176,21 +176,19 @@ struct GymSessionScreen: View {
         }
     }
 
-    /// Pick the next exercise from the rest of the session, as big full-width cards.
+    /// Pick the next exercise from the rest of the session, in training order.
     private func chooseList(first: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 if !first {
                     let done = session.logs.filter { !$0.sets.isEmpty }.count
                     Label("Nice! \(done) of \(session.items.count) exercises done", systemImage: "checkmark.seal.fill")
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.success)
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.success)
                         .padding(.bottom, 4)
                 }
-                Text(first ? "Which exercise first?" : "Choose your next exercise")
-                    .font(.system(size: 26, weight: .semibold, design: .rounded))
-                Text(first ? "Machine taken? Start with another one. Hold a card to change it."
-                     : "Pick whatever is free. Hold a card to change it.")
-                    .font(.system(size: 15)).foregroundStyle(.secondary)
+                Text(first ? "Choose first exercise" : "Choose next exercise")
+                    .font(.system(size: 22, weight: .semibold))
+                Text("Hold an exercise to change it.").font(.footnote).foregroundStyle(.secondary)
             }
             .padding(.bottom, 4)
             ForEach(session.remainingChoices, id: \.self) { index in
@@ -203,12 +201,12 @@ struct GymSessionScreen: View {
                                 .font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 8)
-                        Image(systemName: "arrow.right.circle.fill").font(.system(size: 28))
+                        Image(systemName: "chevron.right").font(.footnote)
                             .foregroundStyle(Theme.accent)
                     }
-                    .padding(.horizontal, 18).padding(.vertical, 16)
+
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .panel(radius: 22)
+                    .dividedRow()
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
@@ -229,11 +227,11 @@ struct GymSessionScreen: View {
                 Button("\(session.name(index)) · \(session.weightText(index))") { session.switchTo(index, from: item) }
             }
         } label: {
-            Label("Busy? Do another exercise first", systemImage: "arrow.triangle.swap")
-                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.primary)
+            Label("Switch exercise", systemImage: "arrow.triangle.swap")
+                .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
                 .padding(.horizontal, 16).padding(.vertical, 11)
                 .frame(maxWidth: .infinity)
-                .glass(Theme.accent, radius: 18)
+                .frame(minHeight: 44).tapArea()
         }
     }
 
@@ -249,12 +247,12 @@ struct GymSessionScreen: View {
                 if session.items[item].isRehab {
                     Image(systemName: "cross.case").foregroundStyle(Theme.rest)
                 }
-                Text(session.name(item)).font(.system(size: 22, weight: .bold, design: .rounded)).lineLimit(2)
+                Text(session.name(item)).font(.system(size: 22, weight: .bold)).lineLimit(2)
             }
             weightControl(item: item, large: false)
             if item < session.items.count, !session.switchOptions(for: item).isEmpty { switchMenu(item: item) }
         }
-        .padding(18).panel()
+        .dividedRow()
     }
 
     private func liftView(item: Int, set: Int, compact: Bool) -> some View {
@@ -266,7 +264,7 @@ struct GymSessionScreen: View {
                         .foregroundStyle(Theme.rest)
                 }
                 Text(session.name(item))
-                    .font(.system(size: compact ? 30 : 36, weight: .semibold, design: .rounded))
+                    .font(.system(size: compact ? 30 : 36, weight: .semibold))
                     .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.6)
                 Text(session.items[item].isRehab && (exercise.name.contains("inversion") || exercise.name.contains("Single-leg")) ? "\(exercise.reps) per side" : "\(exercise.reps) reps").font(Theme.numerals(compact ? 52 : 64, weight: .heavy))
                     .foregroundStyle(color)
@@ -274,7 +272,7 @@ struct GymSessionScreen: View {
             }
             .padding(.top, compact ? 4 : 18)
             weightControl(item: item, large: true)
-                .padding(16).panel()
+                .padding(.vertical, 8)
             HStack(spacing: 16) {
                 Label(clockText(session.liftSeconds), systemImage: "stopwatch")
                     .font(Theme.numerals(15, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
@@ -306,7 +304,7 @@ struct GymSessionScreen: View {
             Text("\(reps)").font(Theme.numerals(26, weight: .heavy)).monospacedDigit().frame(minWidth: 40)
             RoundIconButton(icon: "plus", size: 36) { session.setReps(reps + 1, item: item, set: set) }
         }
-        .padding(16).panel()
+        .padding(.vertical, 8)
     }
 
     // MARK: Summary
@@ -316,7 +314,7 @@ struct GymSessionScreen: View {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Theme.success)
                 .symbolEffect(.bounce, value: session.step)
                 .padding(.top, 10)
-            Text(cheer).font(.system(size: 28, weight: .semibold, design: .rounded))
+            Text(cheer).font(.system(size: 28, weight: .semibold))
                 .multilineTextAlignment(.center)
             Text("Session complete").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
             if let celebrations, !celebrations.isEmpty {
@@ -331,13 +329,13 @@ struct GymSessionScreen: View {
             if !suggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
                     Label("Time to go heavier", systemImage: "arrow.up.circle.fill")
-                        .font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(Theme.success)
+                        .font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.success)
                     ForEach(suggestions) { suggestion in
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(suggestion.name).font(.system(size: 14, weight: .semibold))
+                                Text(suggestion.name).font(.subheadline.weight(.medium))
                                 Text("\(suggestion.reps) reps on the last set → \(suggestion.kind.format(suggestion.to)) next time")
-                                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             if applied.contains(suggestion.id) {
@@ -351,7 +349,7 @@ struct GymSessionScreen: View {
                             }
                         }
                     }
-                }.padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
+                }.frame(maxWidth: .infinity, alignment: .leading).dividedRow()
             }
             VStack(alignment: .leading, spacing: 14) {
                 SmallLabel(title: "Tap to (de)select · hold a name to change it · +/− fixes the weight")
@@ -364,7 +362,7 @@ struct GymSessionScreen: View {
                                     else { excludedFromLog.insert(entry.exerciseID) }
                                 } label: {
                                     Label(entry.name, systemImage: excludedFromLog.contains(entry.exerciseID) ? "circle" : "checkmark.circle.fill")
-                                        .font(.system(size: 14, weight: .semibold))
+                                        .font(.subheadline.weight(.medium))
                                         .padding(.vertical, 6).tapArea()
                                 }.buttonStyle(.plain)
                                 .changeExercise(group: ExerciseLibrary.group(of: entry.name),
@@ -393,14 +391,14 @@ struct GymSessionScreen: View {
                                     } label: {
                                         Text("\(set.reps)").font(Theme.numerals(15, weight: .bold)).monospacedDigit()
                                             .frame(width: 42, height: 32)
-                                            .glass(radius: 10)
+                                            .frame(minHeight: 44).tapArea()
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }.padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
+            }.frame(maxWidth: .infinity, alignment: .leading).dividedRow()
         }
     }
 
@@ -408,7 +406,7 @@ struct GymSessionScreen: View {
         VStack(spacing: 6) {
             SmallLabel(title: label)
             Text(value).font(Theme.numerals(19, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-        }.frame(maxWidth: .infinity).padding(.vertical, 13).panel(radius: 18)
+        }.frame(maxWidth: .infinity).padding(.vertical, 6)
     }
 
     // MARK: Controls
@@ -423,34 +421,33 @@ struct GymSessionScreen: View {
             switch session.step {
             case .lift:
                 HStack(spacing: 12) {
-                    BigButton(title: "Set done", icon: "checkmark", color: color) { session.finishSet() }
+                    BigButton(title: "Set done", icon: "checkmark") { session.finishSet() }
                         .disabled(!session.running)
                         .accessibilityIdentifier("gym.setDone")
-                    GlassButton(title: session.running ? "Pause" : "Resume",
-                                icon: session.running ? "pause.fill" : "play.fill") { session.toggle() }
+                    SecondaryButton(title: session.running ? "Pause" : "Resume") { session.toggle() }
                 }
             case .getReady, .rest:
                 if isResting {
                     Button { session.extendRest(by: 30) } label: {
                         Label("+30 s rest", systemImage: "plus.circle")
-                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                             .padding(.horizontal, 24).frame(minHeight: 44).tapArea()
                     }.buttonStyle(.plain)
                 }
                 HStack(spacing: 12) {
                     BigButton(title: session.running ? "Pause" : "Resume",
-                              icon: session.running ? "pause.fill" : "play.fill", color: color) { session.toggle() }
-                    GlassButton(title: "Skip", icon: "forward.end.fill") { session.skip() }
+                              icon: session.running ? "pause.fill" : "play.fill") { session.toggle() }
+                    SecondaryButton(title: "Skip") { session.skip() }
                         .accessibilityIdentifier("gym.skip")
                 }
             case .chooseNext:
-                GlassButton(title: "Finish and review", icon: "checkmark") { session.finishEarly() }
+                SecondaryButton(title: "Finish and review", width: nil) { session.finishEarly() }
             case .done:
-                BigButton(title: "Save to log", icon: "square.and.arrow.down", color: Theme.success) { close(save: true) }
+                BigButton(title: "Save to log", icon: "square.and.arrow.down") { close(save: true) }
             }
         }
         .frame(maxWidth: 620).frame(maxWidth: .infinity)
-        .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 12)
+        .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 12).background(Theme.background)
     }
 
     private func close(save: Bool) {

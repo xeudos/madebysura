@@ -13,41 +13,38 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     }
 }
 
-/// Interval 3 design: liquid glass. Floating glass cards over soft colour glows,
-/// one strong colour per phase and rounded heavy numerals.
-/// On iOS 26 this uses the system Liquid Glass; earlier versions get a frosted fallback.
 enum Theme {
-    private static func adaptive(light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in
-            let hex = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: CGFloat((hex >> 16) & 255) / 255,
-                           green: CGFloat((hex >> 8) & 255) / 255,
-                           blue: CGFloat(hex & 255) / 255, alpha: 1)
-        })
-    }
-    // The original 1.x palette: calm near-black, soft pastels.
-    static let background = adaptive(light: 0xF4F5F8, dark: 0x101114)
-    static let surface = adaptive(light: 0xFFFFFF, dark: 0x1B1D22)
-    static let elevated = adaptive(light: 0xEDEFF4, dark: 0x25282F)
-    static let border = adaptive(light: 0xE4E6EC, dark: 0x30333A)
+    static let gutter: CGFloat = 20
+    static let rowGap: CGFloat = 12
+    static let corner: CGFloat = 14
+    static let background = Color(uiColor: .systemBackground)
+    static let surface = Color(uiColor: .secondarySystemBackground)
+    static let elevated = Color(uiColor: .tertiarySystemBackground)
+    static let border = Color(uiColor: .separator)
     static let cream = Color.primary
-
-    static let lime = adaptive(light: 0x228849, dark: 0xA7E8A0)
-    static let orange = adaptive(light: 0xA96A13, dark: 0xF1BE79)
-    static let blue = adaptive(light: 0x3267B4, dark: 0x9FBFFF)
-    static let red = adaptive(light: 0xBA4D54, dark: 0xF39CA3)
-    static let purple = adaptive(light: 0x7953A9, dark: 0xC5A6ED)
-    static let mint = adaptive(light: 0x23806F, dark: 0x9EDFD2)
-
-    /// Main tint of the app.
-    static let accent = lime
-    static let work = lime
-    static let rest = red
+    static let accent = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.53, green: 0.75, blue: 1, alpha: 1)
+            : UIColor(red: 0.04, green: 0.34, blue: 0.72, alpha: 1)
+    })
+    // Reserve status colours for feedback and warnings.
+    static let red = Color(uiColor: .systemRed)
+    static let orange = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .systemOrange : UIColor(red: 0.61, green: 0.32, blue: 0, alpha: 1)
+    })
+    static let success = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .systemGreen : UIColor(red: 0.06, green: 0.44, blue: 0.26, alpha: 1)
+    })
+    static let lime = success
+    static let purple = Color.purple
+    static let mint = Color.mint
+    static let blue = accent
+    static let work = accent
+    static let rest = accent
     static let ready = orange
-    static let recover = purple
-    static let calm = blue
-    static let stretch = mint
-    static let success = lime
+    static let recover = accent
+    static let calm = accent
+    static let stretch = accent
 
     static func color(_ kind: PhaseKind) -> Color {
         switch kind {
@@ -71,156 +68,77 @@ enum Theme {
         }
     }
 
-    /// Calm rounded numerals: medium for big numbers, semibold for small ones.
     static func numerals(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: size >= 30 ? .medium : .semibold, design: .rounded)
+        if size <= 14 { return .footnote.weight(.medium) }
+        if size <= 17 { return .body.weight(.medium) }
+        if size <= 22 { return .title3.weight(.medium) }
+        return .system(size: size, weight: .medium)
     }
 }
 
 struct BigButton: View {
     let title: String
     var icon: String = "play.fill"
-    var color: Color = Theme.accent
     var action: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 15, weight: .bold))
-                Text(title).font(.system(size: 17, weight: .semibold))
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 19)
-            .foregroundStyle(scheme == .dark ? Color.black.opacity(0.85) : .white)
-            .glassButton(color, radius: 22)
-            .contentShape(Rectangle())
+            Label(title, systemImage: icon)
+                .font(.headline).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 54)
+                .foregroundStyle(scheme == .dark ? Color.black : Color.white)
+                .background(Theme.accent, in: RoundedRectangle(cornerRadius: Theme.corner))
+                .opacity(enabled ? 1 : 0.45).tapArea()
         }.buttonStyle(PressStyle())
     }
 }
 
-/// A secondary glass button, e.g. Skip.
-struct GlassButton: View {
+struct SecondaryButton: View {
     let title: String
-    let icon: String
     var width: CGFloat? = 106
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary)
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(width: width, height: 60).frame(maxWidth: width == nil ? .infinity : nil)
-                .glass(radius: 22)
+            Text(title).font(.body.weight(.medium)).foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .frame(width: width).frame(maxWidth: width == nil ? .infinity : nil, minHeight: 54)
+                .controlSurface()
         }.buttonStyle(PressStyle())
     }
 }
 
-/// Subtle press-down feedback for custom buttons.
 struct PressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
 struct SmallLabel: View {
     let title: String
     var body: some View {
-        Text(title.uppercased()).font(.system(size: 10, weight: .semibold))
-            .tracking(1.6).foregroundStyle(.secondary)
+        Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
     }
 }
 
-struct Panel: ViewModifier {
-    var radius: CGFloat = 26
-    var tint: Color?
-    func body(content: Content) -> some View { content.glass(tint, radius: radius) }
-}
 extension View {
-    func panel(radius: CGFloat = 26, tint: Color? = nil) -> some View { modifier(Panel(radius: radius, tint: tint)) }
-
-    /// Liquid Glass on iOS 26, frosted glass before that.
-    @ViewBuilder func glass(_ tint: Color? = nil, radius: CGFloat = 26, interactive: Bool = false) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            let base: Glass = tint.map { Glass.regular.tint($0.opacity(0.14)) } ?? .regular
-            self.glassEffect(interactive ? base.interactive() : base, in: shape).contentShape(shape)
-        } else {
-            self.modifier(FrostedGlass(tint: tint, radius: radius)).contentShape(shape)
-        }
-        #else
-        self.modifier(FrostedGlass(tint: tint, radius: radius)).contentShape(shape)
-        #endif
+    func controlSurface() -> some View {
+        background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.corner)).tapArea()
     }
-
-    /// A strongly tinted glass for primary buttons.
-    @ViewBuilder func glassButton(_ color: Color, radius: CGFloat = 26) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        #if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            self.glassEffect(Glass.regular.tint(color).interactive(), in: shape).contentShape(shape)
-        } else {
-            self.background(color.gradient, in: shape).contentShape(shape).contentShape(shape)
-                .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)],
-                                                     startPoint: .top, endPoint: .bottom), lineWidth: 1))
-        }
-        #else
-        self.background(color.gradient, in: shape).contentShape(shape)
-            .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)],
-                                                 startPoint: .top, endPoint: .bottom), lineWidth: 1))
-        #endif
+    func dividedRow() -> some View {
+        padding(.vertical, Theme.rowGap).tapArea().overlay(alignment: .bottom) { Divider() }
     }
 }
 
-/// The fallback look: material, a thin bright rim and a faint top highlight.
-struct FrostedGlass: ViewModifier {
-    var tint: Color?
-    var radius: CGFloat
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        content
-            .background {
-                ZStack {
-                    shape.fill(.ultraThinMaterial)
-                    if let tint { shape.fill(tint.opacity(0.08)) }
-                    shape.fill(LinearGradient(colors: [.white.opacity(0.06), .clear], startPoint: .top, endPoint: .center))
-                }
-            }
-            .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.04)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8))
-            .shadow(color: .black.opacity(0.10), radius: 10, y: 4)
-    }
-}
-
-/// The calm background: the original flat near-black with a barely-there wash of colour,
-/// just enough for the glass to catch.
-struct AmbientBackground: View {
-    var primary: Color = Theme.lime
-    var secondary: Color = Theme.blue
-    var body: some View {
-        ZStack {
-            Theme.background
-            LinearGradient(colors: [primary.opacity(0.07), .clear, secondary.opacity(0.05)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-    }
-}
-
-/// A colour-tinted pill, e.g. "GET READY".
-struct PhasePill: View {
+struct PhaseLabel: View {
     let title: String
     let color: Color
-    var icon: String?
     var body: some View {
-        HStack(spacing: 6) {
-            if let icon { Image(systemName: icon).font(.system(size: 11, weight: .bold)) }
-            Text(title.uppercased()).font(.system(size: 12, weight: .semibold)).tracking(2)
-        }
-        .foregroundStyle(color).padding(.horizontal, 15).padding(.vertical, 9)
-        .glass(color, radius: 20)
+        Text(title.uppercased()).font(.subheadline.weight(.semibold))
+            .tracking(1).foregroundStyle(color)
     }
 }
 
@@ -234,24 +152,11 @@ struct ProgressRing<Content: View>: View {
         ZStack {
             Circle().stroke(color.opacity(0.13), lineWidth: lineWidth)
             Circle().trim(from: 0, to: max(0.0001, min(1, progress)))
-                .stroke(color.gradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .animation(.linear(duration: 0.2), value: progress)
             content
         }
-    }
-}
-
-/// A soft phase-coloured wash behind session screens.
-struct PhaseBackdrop: View {
-    let color: Color
-    var body: some View {
-        ZStack {
-            Theme.background
-            RadialGradient(colors: [color.opacity(0.12), color.opacity(0)], center: .top, startRadius: 10, endRadius: 480)
-        }
-        .animation(.easeInOut(duration: 0.6), value: color)
-        .ignoresSafeArea()
     }
 }
 
@@ -262,10 +167,9 @@ struct RoundIconButton: View {
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: size * 0.33, weight: .bold))
+            Image(systemName: icon).font(.system(size: max(16, size * 0.36), weight: .medium))
                 .foregroundStyle(tint)
-                .frame(width: size, height: size)
-                .glass(radius: size / 2, interactive: true)
+                .frame(width: max(44, size), height: max(44, size)).tapArea()
         }.buttonStyle(PressStyle())
     }
 }
@@ -277,6 +181,7 @@ extension View {
 
 /// A short burst of pastel confetti for a positive moment. Purely visual.
 struct ConfettiBurst: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
     var trigger: Int
     @State private var start: Date?
     @State private var pieces: [Piece] = []
@@ -315,6 +220,7 @@ struct ConfettiBurst: View {
     }
 
     private func fire() {
+        guard !reduced else { return }
         let colors = [Theme.lime, Theme.orange, Theme.blue, Theme.red, Theme.purple, Theme.mint]
         pieces = (0..<90).map { i in
             Piece(vx: Double.random(in: -320...320), vy: Double.random(in: -820 ... -320),
@@ -335,35 +241,22 @@ struct CelebrationCards: View {
     let celebrations: [Celebration]
     @State private var shown = false
 
-    private func color(_ kind: Celebration.Kind) -> Color {
-        switch kind {
-        case .record: return Theme.orange
-        case .streak: return Theme.red
-        case .goal: return Theme.lime
-        case .milestone: return Theme.purple
-        case .first: return Theme.blue
-        }
-    }
-
+    @Environment(\.accessibilityReduceMotion) private var reduced
     var body: some View {
         VStack(spacing: 10) {
             ForEach(Array(celebrations.enumerated()), id: \.element.id) { index, item in
                 HStack(spacing: 14) {
                     Image(systemName: item.icon).font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(color(item.kind)).frame(width: 46, height: 46)
-                        .glass(color(item.kind), radius: 23)
-                        .symbolEffect(.bounce, value: shown)
+                        .foregroundStyle(Theme.accent).frame(width: 28)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(item.title).font(.system(size: 16, weight: .semibold))
-                        Text(item.detail).font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text(item.title).font(.body.weight(.medium))
+                        Text(item.detail).font(.footnote).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(14).panel(radius: 22, tint: color(item.kind))
+                .dividedRow()
                 .opacity(shown ? 1 : 0)
-                .offset(y: shown ? 0 : 18)
-                .scaleEffect(shown ? 1 : 0.96)
-                .animation(.spring(response: 0.5, dampingFraction: 0.75).delay(0.25 + Double(index) * 0.15), value: shown)
+                .animation(reduced ? nil : .easeOut(duration: 0.2).delay(Double(index) * 0.08), value: shown)
             }
         }
         .onAppear { shown = true }

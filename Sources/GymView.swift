@@ -16,21 +16,16 @@ struct GymView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 14) {
-                    WeekCard()
-                    HStack(spacing: 10) {
-                        quickAction("Log bouldering", "figure.climbing", Theme.purple) { showClimb = true }
-                            .accessibilityLabel("Log bouldering")
-                        if !rehab.isEmpty {
-                            quickAction("Ankle rehab", "figure.strengthtraining.functional", Theme.mint) { showRehab = true }
-                        }
-                    }
-                    SmallLabel(title: "Routines")
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5).padding(.top, 10)
-                    Picker("Gym", selection: $store.gym) {
-                        ForEach(GymLocation.allCases) { Text($0.rawValue).tag($0) }
-                    }.pickerStyle(.segmented)
-
+                VStack(alignment: .leading, spacing: 0) {
+                    WeekSummary().padding(.vertical, 16)
+                    HStack {
+                        Text("Routines").font(.headline)
+                        Spacer()
+                        Picker("Gym", selection: $store.gym) {
+                            ForEach(GymLocation.allCases) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.menu).accessibilityLabel("Gym location")
+                    }.frame(minHeight: 48)
+                    Divider()
                     ForEach(store.routines) { routine in
                         NavigationLink(value: routine.id) { card(routine) }
                             .buttonStyle(PressStyle())
@@ -40,23 +35,26 @@ struct GymView: View {
                                 } label: { Label("Delete routine", systemImage: "trash") }
                             }
                     }
-                    Button {
-                        store.routines.append(Routine(name: "New routine", subtitle: "Your exercises", exercises: [
-                            Exercise(name: "New exercise", weight: 20)
-                        ]))
-                    } label: {
-                        Label("New routine", systemImage: "plus")
-                            .font(.system(size: 14, weight: .semibold, design: .rounded))
-                            .frame(maxWidth: .infinity).padding(.vertical, 16)
-                            .foregroundStyle(.secondary)
-                            .glass(radius: 22)
-                    }.buttonStyle(PressStyle())
+                    VStack(spacing: 0) {
+                        quickAction("Log bouldering", "figure.climbing") { showClimb = true }
+                        if !rehab.isEmpty {
+                            quickAction("Ankle rehab", "figure.strengthtraining.functional") { showRehab = true }
+                        }
+                    }.padding(.top, 16)
                 }
-                .padding(.horizontal, 20).padding(.vertical, 12)
+                .padding(.horizontal, Theme.gutter).padding(.vertical, 12)
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
             }
-            .background(AmbientBackground())
-            .navigationTitle("Gym")
+            .background(Theme.background)
+            .navigationTitle("Gym").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        store.routines.append(Routine(name: "New routine", subtitle: "Your exercises",
+                                                      exercises: [Exercise(name: "New exercise", weight: 20)]))
+                    } label: { Label("New routine", systemImage: "plus") }
+                }
+            }
             .sheet(isPresented: $showClimb) {
                 BoulderingSheet().presentationDetents([.medium, .large])
             }
@@ -69,20 +67,11 @@ struct GymView: View {
         }
     }
 
-    private func quickAction(_ title: String, _ symbol: String, _ tint: Color,
-                             action: @escaping () -> Void) -> some View {
+    private func quickAction(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Image(systemName: symbol).font(.title3).foregroundStyle(tint)
-                    Spacer()
-                    Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(.secondary)
-                }
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-            }
-            .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .glass(tint, radius: 20)
-        }.buttonStyle(PressStyle())
+            Label(title, systemImage: symbol).font(.body.weight(.medium))
+                .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading).tapArea()
+        }.buttonStyle(PressStyle()).foregroundStyle(Theme.accent).accessibilityLabel(Text(title))
     }
 
     private func lastDone(_ routine: Routine) -> Date? {
@@ -93,24 +82,21 @@ struct GymView: View {
         let items = routine.exercises.map { PlannedExercise(exercise: $0) }
         let estimate = GymPlan.estimate(items, getReady: store.gymGetReady, transition: routine.transition)
         return HStack(spacing: 12) {
-            Image(systemName: routine.symbol).font(.system(size: 21, weight: .medium))
-                .foregroundStyle(Theme.accent).frame(width: 46, height: 46)
-                .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 15))
             VStack(alignment: .leading, spacing: 5) {
-                Text(routine.name).font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(.primary)
-                Text(routine.subtitle).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
-                HStack(spacing: 8) {
-                    Text("\(routine.exercises.count) exercises")
-                    Text("≈ \(minutesText(estimate))")
-                    if let date = lastDone(routine) {
-                        Text(date, format: .relative(presentation: .named))
-                    }
-                }.font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                Text(routine.name).font(.body.weight(.medium)).foregroundStyle(.primary)
+                Text("\(routine.exercises.count) exercises · \(routine.subtitle)")
+                    .font(.subheadline).foregroundStyle(.secondary)
             }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.tertiary)
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 5) {
+                Text(minutesText(estimate)).font(.subheadline.monospacedDigit()).foregroundStyle(.primary)
+                if let date = lastDone(routine) {
+                    Text(date, format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary)
+                }
+            }.layoutPriority(1)
+            Image(systemName: "chevron.right").font(.caption.weight(.medium)).foregroundStyle(.tertiary)
         }
-        .padding(14).panel(radius: 22)
+        .dividedRow()
     }
 }
 
@@ -157,7 +143,7 @@ struct RoutineDetailView: View {
                 ContentUnavailableView("Routine not found", systemImage: "dumbbell")
             }
         }
-        .background(AmbientBackground())
+        .background(Theme.background)
         .onAppear {
             guard !didLoad, let routine else { return }
             didLoad = true
@@ -173,7 +159,7 @@ struct RoutineDetailView: View {
                     SmallLabel(title: "Exercises")
                     Spacer()
                     Label("Slide right to shuffle", systemImage: "shuffle")
-                        .font(.system(size: 11, weight: .medium)).foregroundStyle(.tertiary)
+                        .font(.caption).foregroundStyle(.tertiary)
                 }.padding(.horizontal, 4)
                 VStack(spacing: 10) {
                     ForEach(routine.exercises) { exercise in
@@ -190,7 +176,7 @@ struct RoutineDetailView: View {
                 HStack {
                     SmallLabel(title: "Rehab · separate")
                     Spacer()
-                    Text("Tap to include").font(.system(size: 11)).foregroundStyle(.tertiary)
+                    Text("Tap to include").font(.caption).foregroundStyle(.tertiary)
                 }.padding(.horizontal, 4).padding(.top, 6)
                 VStack(spacing: 10) {
                     ForEach(routine.rehab) { exercise in
@@ -201,7 +187,7 @@ struct RoutineDetailView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+            .padding(.horizontal, Theme.gutter).padding(.top, 8).padding(.bottom, 24)
             .frame(maxWidth: 620).frame(maxWidth: .infinity)
         }
         .navigationTitle(routine.name)
@@ -210,11 +196,11 @@ struct RoutineDetailView: View {
             BigButton(title: plan.isEmpty ? "Pick an exercise" : "Start · \(plan.count) exercises", icon: "play.fill") {
                 showSession = true
             }
-            .disabled(plan.isEmpty).opacity(plan.isEmpty ? 0.45 : 1)
+            .disabled(plan.isEmpty)
             .accessibilityIdentifier("gym.start")
-            .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
+            .padding(.horizontal, Theme.gutter).padding(.top, 10).padding(.bottom, 12)
             .frame(maxWidth: 620).frame(maxWidth: .infinity)
-            .background(.regularMaterial)
+            .background(Theme.background)
             .contentShape(Rectangle())
         }
         .sheet(item: $editing) { target in
@@ -228,52 +214,23 @@ struct RoutineDetailView: View {
     }
 
     private func planCard(_ routine: Routine, index: Int) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
-                    SmallLabel(title: "Estimated time")
-                    Text("≈ \(minutesText(GymPlan.estimate(plan, getReady: store.gymGetReady, transition: routine.transition)))")
-                        .font(Theme.numerals(40, weight: .heavy)).monospacedDigit()
-                        .contentTransition(.numericText())
-                        .animation(.snappy, value: plan.count)
-                }
-                Spacer()
-                Text(store.gym.rawValue).font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.accent).padding(.horizontal, 10).padding(.vertical, 6)
-                    .glass(Theme.accent, radius: 14)
-            }
-            HStack(spacing: 12) {
-                stepperBox(title: "Exercises", value: "\(count.wrappedValue) of \(routine.exercises.count)",
-                           minus: { count.wrappedValue = max(1, count.wrappedValue - 1) },
-                           plus: { count.wrappedValue = min(routine.exercises.count, count.wrappedValue + 1) })
-                stepperBox(title: "Between exercises", value: clockText(routine.transition),
-                           minus: { store.routines[index].transition = max(30, routine.transition - 15) },
-                           plus: { store.routines[index].transition = min(600, routine.transition + 15) })
-            }
-            Toggle(isOn: $store.stretchFirst) {
-                Label("Start with 10 min stretch", systemImage: "figure.flexibility")
-                    .font(.system(size: 14, weight: .semibold))
-            }.tint(Theme.stretch)
-            Text("Choose the next exercise after each one. Every set starts with 5 seconds of beeps.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-        }
-        .padding(18).panel()
-    }
-
-    private func stepperBox(title: String, value: String, minus: @escaping () -> Void, plus: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            SmallLabel(title: title)
+        VStack(spacing: 8) {
             HStack {
-                RoundIconButton(icon: "minus", size: 32, action: minus)
-                Spacer(minLength: 2)
-                Text(value).font(Theme.numerals(17, weight: .bold)).monospacedDigit()
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Spacer(minLength: 2)
-                RoundIconButton(icon: "plus", size: 32, action: plus)
+                Text(store.gym.rawValue)
+                Spacer()
+                Text("≈ \(minutesText(GymPlan.estimate(plan, getReady: store.gymGetReady, transition: routine.transition)))")
+                    .monospacedDigit().contentTransition(.numericText())
+            }.font(.subheadline).foregroundStyle(.secondary)
+            if !routine.exercises.isEmpty {
+                Stepper("Exercises · \(count.wrappedValue) of \(routine.exercises.count)",
+                        onIncrement: { count.wrappedValue = min(routine.exercises.count, count.wrappedValue + 1) },
+                        onDecrement: { count.wrappedValue = max(1, count.wrappedValue - 1) })
             }
-        }
-        .padding(12).frame(maxWidth: .infinity)
-        .glass(radius: 18)
+            Stepper("Between exercises · \(clockText(routine.transition))",
+                    onIncrement: { store.routines[index].transition = min(600, routine.transition + 15) },
+                    onDecrement: { store.routines[index].transition = max(30, routine.transition - 15) })
+            Toggle("Stretch first · 10 min", isOn: $store.stretchFirst)
+        }.padding(.vertical, 8)
     }
 
     private func isOn(_ exercise: Exercise, rehab: Bool) -> Bool {
@@ -282,8 +239,8 @@ struct RoutineDetailView: View {
 
     private func row(_ exercise: Exercise, isRehab: Bool) -> some View {
         let on = isOn(exercise, rehab: isRehab)
-        let tint = isRehab ? Theme.rest : Theme.accent
-        return HStack(spacing: 12) {
+        let tint = Theme.accent
+        return HStack(spacing: 4) {
             Button {
                 if isRehab {
                     if on { selectedRehab.remove(exercise.id) } else { selectedRehab.insert(exercise.id) }
@@ -302,27 +259,27 @@ struct RoutineDetailView: View {
                 editing = EditTarget(id: exercise.id, isRehab: isRehab)
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(exercise.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(.primary)
-                        .lineLimit(1)
+                    Text(exercise.name).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
                         Text("\(exercise.sets) × \(exercise.reps)")
                         Text("·")
                         Text("rest \(exercise.rest) s")
-                    }.font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                    }.font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 0) {
                 RoundIconButton(icon: "minus", size: 30) { adjust(exercise, by: -exercise.increment) }
                 Text(weightLabel(exercise))
                     .font(Theme.numerals(14, weight: .bold)).monospacedDigit()
-                    .frame(minWidth: 62).lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(minWidth: 52).lineLimit(1).minimumScaleFactor(0.6)
                 RoundIconButton(icon: "plus", size: 30) { adjust(exercise, by: exercise.increment) }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .panel(radius: 20)
-        .opacity(on ? 1 : 0.55)
+        .dividedRow()
+        .sensoryFeedback(.selection, trigger: on) { _, _ in store.haptics }
+        .opacity(on ? 1 : 0.75)
         .contextMenu {
             Button { editing = EditTarget(id: exercise.id, isRehab: isRehab) } label: { Label("Edit", systemImage: "pencil") }
             Button(role: .destructive) {
@@ -350,9 +307,9 @@ struct RoutineDetailView: View {
 
     private func libraryMenu(index: Int) -> some View {
         Button { showLibrary = true } label: {
-            Label("Add exercise", systemImage: "magnifyingglass")
+            Label("Add exercise", systemImage: "plus")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
-                .frame(maxWidth: .infinity).padding(.vertical, 14).glass(Theme.accent, radius: 18)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).tapArea()
         }.buttonStyle(PressStyle())
         .sheet(isPresented: $showLibrary, onDismiss: {
             guard addCustom else { return }
@@ -374,7 +331,7 @@ struct RoutineDetailView: View {
 
     private func addButton(title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: "plus").font(.system(size: 13, weight: .semibold))
+            Label(title, systemImage: "plus").font(.footnote.weight(.medium))
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12).tapArea()
         }.buttonStyle(.plain)
     }
@@ -433,7 +390,7 @@ struct ExerciseEditSheet: View {
                 Picker("Step", selection: exercise.increment) {
                     ForEach([0.5, 1, 1.25, 2, 2.5, 5], id: \.self) { Text("\(formatKg($0)) kg").tag($0) }
                 }
-            } header: { Text("Weight") }.listRowBackground(Color.clear.background(.ultraThinMaterial))
+            } header: { Text("Weight") }
 
             Section {
                 Stepper("Sets: \(exercise.wrappedValue.sets)", value: exercise.sets, in: 1...10)
@@ -446,10 +403,10 @@ struct ExerciseEditSheet: View {
                 }
             } header: { Text("Sets and rest") } footer: {
                 Text("The app suggests a heavier weight when your last set reaches \(exercise.wrappedValue.increaseThreshold) reps.")
-            }.listRowBackground(Color.clear.background(.ultraThinMaterial))
+            }
 
         }
-        .scrollContentBackground(.hidden).background(AmbientBackground())
+
     }
 
     private func weightField(_ title: String, value: Binding<Double>) -> some View {
@@ -465,6 +422,7 @@ struct ExerciseEditSheet: View {
 
 /// Slide a row to the right past the threshold to shuffle it.
 struct SlideToShuffle<Content: View>: View {
+    @EnvironmentObject private var store: WorkoutStore
     var enabled: Bool
     @Binding var lastSlide: Date
     var onShuffle: () -> Void
@@ -477,13 +435,13 @@ struct SlideToShuffle<Content: View>: View {
         ZStack(alignment: .leading) {
             HStack(spacing: 8) {
                 Image(systemName: "shuffle").font(.system(size: 18, weight: .bold))
-                Text(armed ? "Release to shuffle" : "Shuffle").font(.system(size: 13, weight: .bold, design: .rounded))
+                Text(armed ? "Release to shuffle" : "Shuffle").font(.system(size: 13, weight: .bold))
             }
             .foregroundStyle(armed ? Theme.accent : Color.secondary)
             .padding(.leading, 16)
             .opacity(Double(min(1, offset / threshold)))
             .allowsHitTesting(false)
-            content.offset(x: offset)
+            content.background(Theme.background).offset(x: offset)
         }
         .simultaneousGesture(
             DragGesture(minimumDistance: 18)
@@ -494,14 +452,14 @@ struct SlideToShuffle<Content: View>: View {
                     let nowArmed = offset > threshold
                     if nowArmed != armed {
                         armed = nowArmed
-                        if nowArmed { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+                        if nowArmed && store.haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
                     }
                 }
                 .onEnded { _ in
                     if offset > 0 { lastSlide = Date() }
                     if armed {
                         onShuffle()
-                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        if store.haptics { UINotificationFeedbackGenerator().notificationOccurred(.success) }
                     }
                     armed = false
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) { offset = 0 }
@@ -513,7 +471,7 @@ struct SlideToShuffle<Content: View>: View {
 
 
 /// This week's progress towards your goal and your streak, at the top of the Gym tab.
-struct WeekCard: View {
+struct WeekSummary: View {
     @EnvironmentObject private var store: WorkoutStore
 
     var body: some View {
@@ -522,33 +480,26 @@ struct WeekCard: View {
         let streak = Achievements.weekStreak(store.logs)
         let reached = week >= goal
         return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                SmallLabel(title: "This week")
+            HStack(alignment: .firstTextBaseline) {
+                Text("This week").font(.headline)
                 Spacer()
-                if streak > 0 {
-                    Label("\(streak) week streak", systemImage: "flame.fill")
-                        .font(.caption.weight(.medium)).foregroundStyle(Theme.orange)
-                }
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text("\(week)").font(Theme.numerals(42)).foregroundStyle(Theme.lime)
+                Text("\(week) / \(goal)").font(.title2.weight(.medium).monospacedDigit())
                     .contentTransition(.numericText())
-                Text("/ \(goal) sessions").font(.headline).foregroundStyle(.secondary)
-                Spacer()
-                if reached {
-                    Image(systemName: "checkmark.seal.fill").font(.title2).foregroundStyle(Theme.lime)
-                }
+                    .accessibilityLabel("\(week) of \(goal) sessions")
             }
             HStack(spacing: 6) {
                 ForEach(0..<goal, id: \.self) { slot in
-                    Capsule().fill(slot < week ? Theme.lime : Theme.border).frame(height: 7)
+                    Capsule().fill(slot < week ? Theme.accent : Theme.border).frame(height: 5)
                 }
             }.accessibilityHidden(true)
-            Text(reached ? "Weekly goal reached!" : "\(goal - week) more to reach your goal")
-                .font(.subheadline).foregroundStyle(reached ? Theme.lime : Color.secondary)
-        }
-        .animation(.snappy, value: week)
-        .padding(20).panel(tint: reached ? Theme.lime : nil)
+            if reached || streak > 0 {
+                HStack {
+                    if reached { Text("Weekly goal reached") }
+                    Spacer()
+                    if streak > 0 { Text("\(streak) week streak") }
+                }.font(.footnote).foregroundStyle(.secondary)
+            }
+        }.animation(.snappy, value: week)
     }
 }
 

@@ -12,6 +12,7 @@ struct ContentView: View {
             SettingsView().tabItem { Label("Settings", systemImage: "slider.horizontal.3") }.tag(4)
         }
         .tint(Theme.accent)
+        .sensoryFeedback(.selection, trigger: tab) { _, _ in store.haptics }
         .alert("Storage unavailable", isPresented: Binding(
             get: { store.storageError != nil }, set: { if !$0 { store.storageError = nil } }
         )) {
@@ -64,7 +65,7 @@ struct TimerHome: View {
                         ForEach(blocks(section).wrappedValue) { block in
                             row(block, section: section)
                                 .listRowInsets(EdgeInsets(top: 5, leading: 20, bottom: 5, trailing: 20))
-                                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
                         }
                         .onMove { from, to in blocks(section).wrappedValue.move(fromOffsets: from, toOffset: to) }
                         .onDelete { offsets in blocks(section).wrappedValue.remove(atOffsets: offsets) }
@@ -81,8 +82,8 @@ struct TimerHome: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .background(AmbientBackground())
-            .navigationTitle("Timer")
+            .background(Theme.background)
+            .navigationTitle("Timer").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showSaved = true } label: { Label("Saved", systemImage: "square.stack") }
@@ -104,9 +105,9 @@ struct TimerHome: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 BigButton(title: store.draft.timedDuration == 0 ? "Start" : "Start · \(clockText(store.draft.timedDuration))") { showSession = true }
                     .disabled(store.draft.validationMessage != nil)
-                    .opacity(store.draft.validationMessage == nil ? 1 : 0.45)
-                    .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
-                    .frame(maxWidth: 600).frame(maxWidth: .infinity)
+
+                    .padding(.horizontal, Theme.gutter).padding(.top, 10).padding(.bottom, 12)
+                    .frame(maxWidth: 600).frame(maxWidth: .infinity).background(Theme.background)
             }
             .sheet(item: $editing) { ref in
                 BlockEditor(block: binding(ref)) .presentationDetents([.medium, .large])
@@ -132,74 +133,39 @@ struct TimerHome: View {
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            TextField("Timer name", text: $store.draft.name)
-                .font(.system(size: 19, weight: .bold, design: .rounded))
-            HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 4) {
-                    SmallLabel(title: "Total time")
-                    Text(clockText(store.draft.timedDuration))
-                        .font(Theme.numerals(46, weight: .heavy)).tracking(-1.5).monospacedDigit()
-                        .contentTransition(.numericText())
-                        .animation(.snappy, value: store.draft.timedDuration)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 8) {
-                    SmallLabel(title: "Rounds")
-                    HStack(spacing: 10) {
-                        RoundIconButton(icon: "minus", size: 34) { store.draft.rounds = max(1, store.draft.rounds - 1) }
-                            .accessibilityLabel("Fewer rounds")
-                        Text("\(store.draft.rounds)").font(Theme.numerals(26, weight: .heavy)).monospacedDigit()
-                            .frame(minWidth: 34)
-                        RoundIconButton(icon: "plus", size: 34) { store.draft.rounds = min(99, store.draft.rounds + 1) }
-                            .accessibilityLabel("More rounds")
-                    }
-                }
-            }
-            Text("The loop repeats every round. The last rest of the final round is skipped.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-        }
-        .padding(20).panel()
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("Timer name", text: $store.draft.name).font(.title2.weight(.medium))
+            Stepper("Rounds · \(store.draft.rounds)", value: $store.draft.rounds, in: 1...99)
+        }.padding(.vertical, 8)
     }
 
     private func sectionHeader(_ section: BlockSection) -> some View {
-        HStack {
-            Text(section == .loop ? "Loop × \(store.draft.rounds) rounds" : section.title)
-                .font(.system(size: 13, weight: .semibold, design: .rounded)).textCase(.uppercase).tracking(1)
-                .foregroundStyle(section == .loop ? Theme.accent : .secondary)
-            Spacer()
-            if section == .loop {
-                Text("Hold and drag to reorder").font(.system(size: 10, weight: .medium)).foregroundStyle(.tertiary)
-            }
-        }
-        .padding(.horizontal, 4).padding(.top, 6)
+        Text(section == .loop ? "Repeat × \(store.draft.rounds)" : section.title)
+            .font(.subheadline.weight(.semibold)).textCase(nil)
+            .foregroundStyle(.secondary).padding(.vertical, 4)
     }
 
     private func row(_ block: TimerBlock, section: BlockSection) -> some View {
-        let color = Theme.color(block.kind.phase)
         return Button { editing = BlockRef(id: block.id, section: section) } label: {
             HStack(spacing: 13) {
-                Image(systemName: Theme.icon(block.kind.phase)).font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(color).frame(width: 40, height: 40)
-                    .glass(color, radius: 14)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(block.label).font(.system(size: 16, weight: .semibold)).foregroundStyle(.primary).lineLimit(1)
+                    Text(block.label).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
                     if block.kind == .exercise {
                         Text("8 reps · advance manually")
                     } else if block.kind == .stretch {
                         Text("\(block.count) × \(clockText(block.kind == .getReady ? 5 : block.seconds)) · \(block.gap) s to switch")
-                            .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.secondary)
                     } else if !block.name.isEmpty {
-                        Text(block.kind.title).font(.system(size: 11, weight: .medium)).foregroundStyle(color)
+                        Text(block.kind.title).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 8)
-                Text(clockText(block.duration)).font(Theme.numerals(22, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(color)
-                Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .semibold)).foregroundStyle(.tertiary)
+                if block.kind != .exercise {
+                    Text(clockText(block.duration)).font(.body.monospacedDigit()).foregroundStyle(.primary)
+                }
+                Image(systemName: "chevron.right").font(.caption.weight(.medium)).foregroundStyle(.tertiary)
             }
-            .padding(.horizontal, 14).padding(.vertical, 11)
-            .panel(radius: 22)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -235,8 +201,8 @@ struct TimerHome: View {
             }
         } label: {
             Label("Add block", systemImage: "plus")
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity).padding(.vertical, 10).tapArea()
+                .font(.body).foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).tapArea()
         }
     }
 
@@ -253,16 +219,16 @@ struct TimerHome: View {
                     Image(systemName: "speaker.wave.2.fill")
                     Text(store.countdownSeconds == 0 ? "No end beeps" : "\(store.countdownSeconds) beeps at the end of warm up / cool down")
                     Spacer()
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 11))
+                    Image(systemName: "chevron.up.chevron.down").font(.caption)
                 }
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-                .padding(14).panel(radius: 18)
+                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                .frame(minHeight: 44).tapArea()
             }
             if let message = store.draft.validationMessage {
                 Text(message).font(.footnote).foregroundStyle(Theme.red)
             }
-            Text("Get ready blocks beep every second. Swipe a block left to remove it.")
-                .font(.system(size: 11)).foregroundStyle(.tertiary)
+            Text("The last round skips its final rest.")
+                .font(.caption).foregroundStyle(.tertiary)
         }
     }
 }
@@ -301,7 +267,7 @@ struct BlockEditor: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(AmbientBackground())
+            .background(Theme.background)
             .navigationTitle(block.label).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

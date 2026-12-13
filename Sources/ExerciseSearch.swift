@@ -28,9 +28,7 @@ struct ExerciseSearch: View {
                                     HStack {
                                         Text(exercise.name).foregroundStyle(.primary)
                                         Spacer()
-                                        Image(systemName: "arrow.up.right").font(.caption.bold())
-                                            .foregroundStyle(Theme.accent)
-                                    }.frame(minHeight: 40).tapArea()
+                                    }.frame(minHeight: 44).tapArea()
                                 }.buttonStyle(.plain)
                             }
                         }
@@ -38,7 +36,7 @@ struct ExerciseSearch: View {
                 }
                 if let custom {
                     Button { custom(); dismiss() } label: {
-                        Label("Custom exercise", systemImage: "plus").frame(minHeight: 40)
+                        Label("Custom exercise", systemImage: "plus").frame(minHeight: 44)
                     }
                 }
             }
