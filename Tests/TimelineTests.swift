@@ -248,7 +248,7 @@ final class ChangeExerciseTests: XCTestCase {
             let session = GymSession(title: "B", items: items, gym: .regular, getReady: 5, transition: 120,
                                      cue: .off, countdownSeconds: 3, haptics: false, awake: false)
             session.start()
-            session.replaceExercise(at: 1, with: Exercise(name: "Cable fly", weight: 10, reps: 12, group: .chest))
+            session.replaceExercise(at: 1, with: Exercise(name: "Cable fly", weight: 10, sets: 1, reps: 12, group: .chest))
             XCTAssertEqual(session.name(1), "Cable fly")
             XCTAssertEqual(session.logs[1].name, "Cable fly")
             XCTAssertTrue(session.namesInSession.contains("cable fly"))
