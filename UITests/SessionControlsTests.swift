@@ -60,6 +60,27 @@ final class SessionControlsTests: XCTestCase {
         app.terminate()
     }
 
+    func testRunDashboardAndWalkOptions() {
+        let app = XCUIApplication()
+        app.launch()
+        let run = app.tabBars.buttons["Run"]
+        XCTAssertTrue(run.waitForExistence(timeout: 12))
+        run.tap()
+        XCTAssertTrue(app.buttons["run.start"].waitForExistence(timeout: 10))
+        let dashboard = XCTAttachment(screenshot: app.screenshot())
+        dashboard.name = "Run dashboard"
+        dashboard.lifetime = .keepAlways
+        add(dashboard)
+        app.swipeUp()
+        let bridge = app.buttons["run.step.p1-4"]
+        XCTAssertTrue(bridge.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["run.step.p1-3"].exists)
+        let phase = XCTAttachment(screenshot: app.screenshot())
+        phase.name = "Phase one walking options"
+        phase.lifetime = .keepAlways
+        add(phase)
+    }
+
     func testStartRunWithStretch() { assertRunStarts(stretch: true) }
     func testStartRunWithoutStretch() { assertRunStarts(stretch: false) }
 

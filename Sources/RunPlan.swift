@@ -30,7 +30,7 @@ enum RunPlan {
     static func intervals(id: String, phase: Int, run: Int, walk: Int, rounds: Int, speed: Double = 8) -> RunStep {
         let runText = run % 60 == 0 ? "\(run / 60) min" : String(format: "%.1f min", Double(run) / 60)
         let walkText = walk % 60 == 0 ? "\(walk / 60) min" : String(format: "%.1f min", Double(walk) / 60)
-        let workout = Workout(name: "Run · \(rounds) × \(runText)",
+        let workout = Workout(name: "Run · \(rounds) × \(runText) · \(walkText) walk",
             before: [TimerBlock(.warmup, 300, name: "Walk · 5 km/h")],
             loop: [TimerBlock(.getReady, 5), TimerBlock(.work, run, name: "Run · \(formatKg(speed)) km/h"),
                    TimerBlock(.rest, walk, name: "Walk · 5 km/h")],
@@ -54,6 +54,7 @@ enum RunPlan {
         intervals(id: "p1-1", phase: 1, run: 60, walk: 120, rounds: 5),
         intervals(id: "p1-2", phase: 1, run: 90, walk: 120, rounds: 5),
         intervals(id: "p1-3", phase: 1, run: 120, walk: 120, rounds: 5),
+        intervals(id: "p1-4", phase: 1, run: 120, walk: 60, rounds: 5),
         intervals(id: "p2-1", phase: 2, run: 180, walk: 120, rounds: 4),
         intervals(id: "p2-2", phase: 2, run: 300, walk: 120, rounds: 3),
         intervals(id: "p2-3", phase: 2, run: 480, walk: 90, rounds: 2),

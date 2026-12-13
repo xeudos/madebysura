@@ -231,7 +231,7 @@ final class LibraryAndRunTests: XCTestCase {
         }
     }
     func testRunPlanAndVerdicts() throws {
-        XCTAssertEqual(RunPlan.steps.count, 12)
+        XCTAssertEqual(RunPlan.steps.count, 13)
         let first = RunPlan.steps[0].workout
         XCTAssertEqual(first.phases.filter { $0.kind == .work }.count, 5)
         XCTAssertEqual(first.phases.filter { $0.kind == .rest }.count, 4)
@@ -246,7 +246,7 @@ final class LibraryAndRunTests: XCTestCase {
         XCTAssertEqual(RunPlan.nextIndex(from: 3, verdict: .green), 4)
         XCTAssertEqual(RunPlan.nextIndex(from: 3, verdict: .orange), 3)
         XCTAssertEqual(RunPlan.nextIndex(from: 0, verdict: .red), 0)
-        XCTAssertEqual(RunPlan.nextIndex(from: 11, verdict: .green), 11)
+        XCTAssertEqual(RunPlan.nextIndex(from: 12, verdict: .green), 12)
     }
 }
 
@@ -374,5 +374,24 @@ final class ActivityTests: XCTestCase {
         XCTAssertFalse(hits.contains { $0.name == "Incline bench press" })
         XCTAssertTrue(ExerciseLibrary.search("leg press", excluding: []).isEmpty)
         XCTAssertTrue(ExerciseLibrary.matches("Single-leg calf raise", query: "calf single leg"))
+    }
+}
+
+final class RunBridgeTests: XCTestCase {
+    func testShortWalkStep() throws {
+        let start = try XCTUnwrap(RunPlan.index(of: "p1-3"))
+        let bridge = RunPlan.nextIndex(from: start, verdict: .green)
+        let step = RunPlan.steps[bridge]
+        XCTAssertEqual(step.id, "p1-4")
+        XCTAssertEqual(step.phase, 1)
+        XCTAssertEqual(step.workout.workDuration, 600)
+        XCTAssertEqual(step.workout.phases.filter { $0.kind == .work }.map(\.duration), Array(repeating: 120, count: 5))
+        XCTAssertEqual(step.workout.phases.filter { $0.kind == .rest }.map(\.duration), [60, 60, 60, 60])
+        XCTAssertEqual(step.workout.phases.last?.kind, .cooldown)
+        XCTAssertEqual(step.workout.totalDuration, 1465)
+        XCTAssertNotEqual(step.workout.name, RunPlan.steps[start].workout.name)
+        XCTAssertEqual(RunPlan.nextIndex(from: bridge, verdict: .red), start)
+        XCTAssertEqual(RunPlan.nextIndex(from: bridge, verdict: .orange), bridge)
+        XCTAssertEqual(RunPlan.steps[RunPlan.nextIndex(from: bridge, verdict: .green)].id, "p2-1")
     }
 }
