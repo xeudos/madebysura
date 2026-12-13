@@ -350,3 +350,29 @@ final class AchievementTests: XCTestCase {
         XCTAssertEqual(formatThousands(10_000), "10.000")
     }
 }
+
+final class ActivityTests: XCTestCase {
+    func testClimbCountsOnceWithoutGymVolume() throws {
+        let now = Date()
+        let climb = SessionLog.bouldering(at: now, minutes: 70)
+        let previous = (0..<3).map { _ in SessionLog(date: now, kind: .gym, title: "Gym", duration: 300) }
+        XCTAssertEqual(climb.duration, 4200)
+        XCTAssertEqual(climb.volume, 0)
+        XCTAssertEqual(try JSONDecoder().decode(SessionLog.self, from: JSONEncoder().encode(climb)), climb)
+        XCTAssertEqual(Achievements.sessionsThisWeek(previous + [climb], now: now), 4)
+        let wins = Achievements.celebrations(for: climb, previous: previous, weeklyGoal: 4, now: now)
+        XCTAssertTrue(wins.contains { $0.kind == .goal })
+        XCTAssertTrue(wins.contains { $0.title.contains("bouldering") })
+        let old = SessionLog.bouldering(at: Achievements.weekStart(now).addingTimeInterval(-60))
+        XCTAssertEqual(Achievements.sessionsThisWeek([old], now: now), 0)
+        XCTAssertFalse(Achievements.celebrations(for: old, previous: previous + [climb], weeklyGoal: 4, now: now).contains { $0.kind == .goal })
+    }
+
+    func testExerciseSearch() {
+        let hits = ExerciseLibrary.search("  PRESS chest incl  ", excluding: ["incline bench press"])
+        XCTAssertTrue(hits.contains { $0.name == "Incline barbell bench press" })
+        XCTAssertFalse(hits.contains { $0.name == "Incline bench press" })
+        XCTAssertTrue(ExerciseLibrary.search("leg press", excluding: []).isEmpty)
+        XCTAssertTrue(ExerciseLibrary.matches("Single-leg calf raise", query: "calf single leg"))
+    }
+}

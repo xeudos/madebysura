@@ -212,12 +212,10 @@ struct GymSessionScreen: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
-                .contextMenu {
-                    ExercisePickerItems(group: session.items[index].exercise.group ?? ExerciseLibrary.group(of: session.name(index)),
+                .changeExercise(group: session.items[index].exercise.group ?? ExerciseLibrary.group(of: session.name(index)),
                                         excluding: session.namesInSession) { template in
                         session.replaceExercise(at: index, with: ExerciseLibrary.fresh(template, remembered: store.remembered))
                     }
-                }
                 .accessibilityIdentifier("gym.choose.\(index)")
             }
         }
@@ -369,12 +367,10 @@ struct GymSessionScreen: View {
                                         .font(.system(size: 14, weight: .semibold))
                                         .padding(.vertical, 6).tapArea()
                                 }.buttonStyle(.plain)
-                                .contextMenu {
-                                    ExercisePickerItems(group: ExerciseLibrary.group(of: entry.name),
+                                .changeExercise(group: ExerciseLibrary.group(of: entry.name),
                                                         excluding: Set(session.logs.map { $0.name.lowercased() })) { template in
                                         session.renameLog(index, to: template)
                                     }
-                                }
                                 Spacer()
                                 HStack(spacing: 8) {
                                     RoundIconButton(icon: "minus", size: 30) {

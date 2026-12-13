@@ -64,7 +64,7 @@ struct SettingsView: View {
                             .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Interval").font(.system(size: 17, weight: .semibold))
-                            Text("Made by Sura · 3.4.0").font(.caption).foregroundStyle(.secondary)
+                            Text("Made by Sura · 3.5.0").font(.caption).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 6)
                 } footer: { Text("Your favorites, routines and log stay on this device. No account, ads, or subscriptions.") }

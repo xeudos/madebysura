@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GymView: View {
     @EnvironmentObject private var store: WorkoutStore
+    @State private var showClimb = false
     @State private var showRehab = false
 
     private var rehab: [PlannedExercise] {
@@ -16,29 +17,19 @@ struct GymView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
+                    WeekCard()
+                    HStack(spacing: 10) {
+                        quickAction("Log bouldering", "figure.climbing", Theme.purple) { showClimb = true }
+                            .accessibilityLabel("Log bouldering")
+                        if !rehab.isEmpty {
+                            quickAction("Ankle rehab", "figure.strengthtraining.functional", Theme.mint) { showRehab = true }
+                        }
+                    }
+                    SmallLabel(title: "Routines")
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 5).padding(.top, 10)
                     Picker("Gym", selection: $store.gym) {
                         ForEach(GymLocation.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .padding(.bottom, 4)
-
-                    WeekCard()
-
-                    if !rehab.isEmpty {
-                        Button { showRehab = true } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Label("Ankle rehab", systemImage: "figure.strengthtraining.functional")
-                                    .font(.headline)
-                                Text("Ankle inversions and single-leg squats")
-                                    .font(.subheadline).foregroundStyle(.secondary)
-                                if let last = store.logs.first(where: { $0.title == "Ankle rehab" }) {
-                                    Text("Last session: \(last.date.formatted(date: .abbreviated, time: .omitted))")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                }
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(16).panel().contentShape(Rectangle())
-                        }.buttonStyle(PressStyle())
-                    }
+                    }.pickerStyle(.segmented)
 
                     ForEach(store.routines) { routine in
                         NavigationLink(value: routine.id) { card(routine) }
@@ -66,6 +57,9 @@ struct GymView: View {
             }
             .background(AmbientBackground())
             .navigationTitle("Gym")
+            .sheet(isPresented: $showClimb) {
+                BoulderingSheet().presentationDetents([.medium, .large])
+            }
             .fullScreenCover(isPresented: $showRehab) {
                 GymSessionScreen(title: "Ankle rehab", items: rehab, gym: store.gym, getReady: 5,
                                  transition: 60, cue: store.cue, countdownSeconds: store.countdownSeconds,
@@ -75,6 +69,22 @@ struct GymView: View {
         }
     }
 
+    private func quickAction(_ title: String, _ symbol: String, _ tint: Color,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: symbol).font(.title3).foregroundStyle(tint)
+                    Spacer()
+                    Image(systemName: "arrow.up.right").font(.caption.bold()).foregroundStyle(.secondary)
+                }
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            }
+            .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .glass(tint, radius: 20)
+        }.buttonStyle(PressStyle())
+    }
+
     private func lastDone(_ routine: Routine) -> Date? {
         store.logs.first { $0.kind == .gym && $0.title == routine.name }?.date
     }
@@ -82,12 +92,12 @@ struct GymView: View {
     private func card(_ routine: Routine) -> some View {
         let items = routine.exercises.map { PlannedExercise(exercise: $0) }
         let estimate = GymPlan.estimate(items, getReady: store.gymGetReady, transition: routine.transition)
-        return HStack(spacing: 15) {
-            Image(systemName: routine.symbol).font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(Theme.accent).frame(width: 56, height: 56)
-                .glass(Theme.accent, radius: 18)
+        return HStack(spacing: 12) {
+            Image(systemName: routine.symbol).font(.system(size: 21, weight: .medium))
+                .foregroundStyle(Theme.accent).frame(width: 46, height: 46)
+                .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 15))
             VStack(alignment: .leading, spacing: 5) {
-                Text(routine.name).font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(.primary)
+                Text(routine.name).font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(.primary)
                 Text(routine.subtitle).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
                 HStack(spacing: 8) {
                     Text("\(routine.exercises.count) exercises")
@@ -95,12 +105,12 @@ struct GymView: View {
                     if let date = lastDone(routine) {
                         Text(date, format: .relative(presentation: .named))
                     }
-                }.font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                }.font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
             Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.tertiary)
         }
-        .padding(16).panel()
+        .padding(14).panel(radius: 22)
     }
 }
 
@@ -112,6 +122,8 @@ struct RoutineDetailView: View {
     @State private var selected: Set<UUID> = []
     @State private var selectedRehab: Set<UUID> = []
     @State private var didLoad = false
+    @State private var showLibrary = false
+    @State private var addCustom = false
     @State private var editing: EditTarget?
     @State private var showSession = false
     /// Last time a row was slid sideways; taps right after a slide are ignored.
@@ -280,7 +292,7 @@ struct RoutineDetailView: View {
                 }
             } label: {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 24, weight: .semibold))
+                    .font(.system(size: 21, weight: .medium))
                     .foregroundStyle(on ? AnyShapeStyle(tint) : AnyShapeStyle(.tertiary))
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(on ? "Remove \(exercise.name)" : "Add \(exercise.name)")
@@ -337,26 +349,22 @@ struct RoutineDetailView: View {
     }
 
     private func libraryMenu(index: Int) -> some View {
-        Menu {
-            ForEach(MuscleGroup.allCases) { group in
-                Menu(group.title) {
-                    ForEach(ExerciseLibrary.exercises(in: group)) { template in
-                        Button(template.name) {
-                            if let new = store.addFromLibrary(template, to: routineID) { selected.insert(new.id) }
-                        }
-                    }
-                }
+        Button { showLibrary = true } label: {
+            Label("Add exercise", systemImage: "magnifyingglass")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                .frame(maxWidth: .infinity).padding(.vertical, 14).glass(Theme.accent, radius: 18)
+        }.buttonStyle(PressStyle())
+        .sheet(isPresented: $showLibrary, onDismiss: {
+            guard addCustom else { return }
+            addCustom = false
+            let new = Exercise(name: "New exercise", weight: 20)
+            store.routines[index].exercises.append(new)
+            selected.insert(new.id)
+            editing = EditTarget(id: new.id, isRehab: false)
+        }) {
+            ExerciseSearch(custom: { addCustom = true }) { template in
+                if let new = store.addFromLibrary(template, to: routineID) { selected.insert(new.id) }
             }
-            Divider()
-            Button("Custom exercise") {
-                let new = Exercise(name: "New exercise", weight: 20)
-                store.routines[index].exercises.append(new)
-                selected.insert(new.id)
-                editing = EditTarget(id: new.id, isRehab: false)
-            }
-        } label: {
-            Label("Add exercise", systemImage: "plus").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12).tapArea()
         }
     }
 
@@ -513,26 +521,88 @@ struct WeekCard: View {
         let goal = max(1, store.weeklyGoal)
         let streak = Achievements.weekStreak(store.logs)
         let reached = week >= goal
-        return HStack(spacing: 16) {
-            ProgressRing(progress: min(1, Double(week) / Double(goal)), color: Theme.lime, lineWidth: 8) {
-                Text("\(week)/\(goal)").font(Theme.numerals(17)).monospacedDigit()
-            }
-            .frame(width: 64, height: 64)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(reached ? "Weekly goal reached!" : "This week").font(.system(size: 17, weight: .semibold))
-                Text(reached ? "Anything extra is a bonus." : "\(goal - week) more to hit your goal of \(goal).")
-                    .font(.system(size: 13)).foregroundStyle(.secondary)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                SmallLabel(title: "This week")
+                Spacer()
                 if streak > 0 {
-                    Label("\(streak) \(streak == 1 ? "week" : "weeks") in a row", systemImage: "flame.fill")
-                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.red)
+                    Label("\(streak) week streak", systemImage: "flame.fill")
+                        .font(.caption.weight(.medium)).foregroundStyle(Theme.orange)
                 }
             }
-            Spacer(minLength: 0)
-            if reached {
-                Image(systemName: "checkmark.seal.fill").font(.system(size: 26)).foregroundStyle(Theme.lime)
-                    .symbolEffect(.bounce, value: reached)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(week)").font(Theme.numerals(42)).foregroundStyle(Theme.lime)
+                    .contentTransition(.numericText())
+                Text("/ \(goal) sessions").font(.headline).foregroundStyle(.secondary)
+                Spacer()
+                if reached {
+                    Image(systemName: "checkmark.seal.fill").font(.title2).foregroundStyle(Theme.lime)
+                }
+            }
+            HStack(spacing: 6) {
+                ForEach(0..<goal, id: \.self) { slot in
+                    Capsule().fill(slot < week ? Theme.lime : Theme.border).frame(height: 7)
+                }
+            }.accessibilityHidden(true)
+            Text(reached ? "Weekly goal reached!" : "\(goal - week) more to reach your goal")
+                .font(.subheadline).foregroundStyle(reached ? Theme.lime : Color.secondary)
+        }
+        .animation(.snappy, value: week)
+        .padding(20).panel(tint: reached ? Theme.lime : nil)
+    }
+}
+
+private struct BoulderingSheet: View {
+    @EnvironmentObject private var store: WorkoutStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var date = Date()
+    @State private var minutes = 0
+    @State private var wins: [Celebration]?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let wins {
+                    ScrollView {
+                        VStack(spacing: 18) {
+                            Image(systemName: "checkmark.circle.fill").font(.largeTitle).foregroundStyle(Theme.lime)
+                            Text("Bouldering logged").font(.title2.bold())
+                            CelebrationCards(celebrations: wins)
+                        }.padding()
+                    }
+                    .overlay { if !reduceMotion { ConfettiBurst(trigger: 1) } }
+                } else {
+                    Form {
+                        Section {
+                            DatePicker("When", selection: $date, in: ...Date())
+                            Picker("Duration", selection: $minutes) {
+                                Text("Skip").tag(0)
+                                ForEach(Array(stride(from: 5, through: 360, by: 5)), id: \.self) { value in
+                                    Text("\(value) min").tag(value)
+                                }
+                            }.pickerStyle(.navigationLink)
+                        } footer: {
+                            Text("Counts as one session for the week you climbed.")
+                        }
+                        Button {
+                            guard wins == nil else { return }
+                            let log = SessionLog.bouldering(at: date, minutes: minutes)
+                            wins = Achievements.celebrations(for: log, previous: store.logs, weeklyGoal: store.weeklyGoal)
+                            store.add(log)
+                        } label: {
+                            Label("Save session", systemImage: "figure.climbing")
+                                .font(.headline).frame(maxWidth: .infinity, minHeight: 44).tapArea()
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Bouldering").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(wins == nil ? "Cancel" : "Done") { dismiss() }
+                }
             }
         }
-        .padding(16).panel(tint: reached ? Theme.lime : nil)
     }
 }

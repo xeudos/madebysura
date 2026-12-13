@@ -369,35 +369,3 @@ struct CelebrationCards: View {
         .onAppear { shown = true }
     }
 }
-
-/// Long-press menu items to change an exercise into another one from the library.
-struct ExercisePickerItems: View {
-    let group: MuscleGroup?
-    let excluding: Set<String>
-    let onPick: (Exercise) -> Void
-
-    private func options(_ group: MuscleGroup) -> [Exercise] {
-        ExerciseLibrary.exercises(in: group).filter {
-            !excluding.contains($0.name.lowercased()) && !ExerciseLibrary.notYet.contains($0.name.lowercased())
-        }
-    }
-
-    var body: some View {
-        if let group {
-            Section("Change to · \(group.title)") {
-                ForEach(options(group)) { template in
-                    Button(template.name) { onPick(template) }
-                }
-            }
-        }
-        Menu(group == nil ? "Change to…" : "Other exercises") {
-            ForEach(MuscleGroup.allCases.filter { $0 != group }) { other in
-                Menu(other.title) {
-                    ForEach(options(other)) { template in
-                        Button(template.name) { onPick(template) }
-                    }
-                }
-            }
-        }
-    }
-}

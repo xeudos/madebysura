@@ -12,13 +12,17 @@ final class PreferencesTests: XCTestCase {
         }
         try await MainActor.run {
             let preferences = try XCTUnwrap(UserDefaults(suiteName: suite))
+            preferences.set(3, forKey: "weeklyGoal.v1")
             let first = WorkoutStore(defaults: preferences, storageFolder: directory)
+            XCTAssertEqual(first.weeklyGoal, 4)
+            first.weeklyGoal = 5
             XCTAssertEqual(first.appearance, .dark)
             first.appearance = .light
             first.draft.name = "Five-second favorite"
             first.countdownSeconds = 5
             first.savePreset()
             let second = WorkoutStore(defaults: preferences, storageFolder: directory)
+            XCTAssertEqual(second.weeklyGoal, 5)
             XCTAssertEqual(second.appearance, .light)
             XCTAssertEqual(second.draft.countdownSeconds, 5)
             XCTAssertEqual(second.presets.last?.name, "Five-second favorite")

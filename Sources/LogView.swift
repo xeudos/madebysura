@@ -40,6 +40,7 @@ struct PainScorePicker: View {
 
 struct LogView: View {
     @EnvironmentObject private var store: WorkoutStore
+    @State private var searchProgress = false
     @State private var mode = 0
     @State private var exerciseName = ""
     @State private var editingPain: SessionLog?
@@ -67,7 +68,7 @@ struct LogView: View {
                     }.pickerStyle(.segmented)
                     if store.logs.isEmpty {
                         ContentUnavailableView("Nothing logged yet", systemImage: "chart.line.uptrend.xyaxis",
-                            description: Text("Finish a gym session or a run session and it shows up here."))
+                            description: Text("Finish a workout or log bouldering from Gym."))
                             .padding(.top, 40)
                     } else if mode == 0 {
                         TrophyCard()
@@ -96,18 +97,19 @@ struct LogView: View {
             ForEach(store.logs) { log in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 12) {
-                        Image(systemName: log.kind == .run ? "figure.run" : "dumbbell.fill")
+                        let tint = log.kind == .bouldering ? Theme.purple : (log.kind == .run ? Theme.blue : Theme.accent)
+                        Image(systemName: log.kind == .bouldering ? "figure.climbing" : (log.kind == .run ? "figure.run" : "dumbbell.fill"))
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(log.kind == .run ? Theme.blue : Theme.accent)
+                            .foregroundStyle(tint)
                             .frame(width: 40, height: 40)
-                            .glass(log.kind == .run ? Theme.blue : Theme.accent, radius: 20)
+                            .glass(tint, radius: 20)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(log.title).font(.system(size: 16, weight: .bold, design: .rounded))
                             Text(log.date, format: .dateTime.weekday(.wide).day().month().hour().minute())
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text(minutesText(log.duration)).font(Theme.numerals(14, weight: .bold)).foregroundStyle(.secondary)
+                        if log.duration > 0 { Text(minutesText(log.duration)).font(Theme.numerals(14)).foregroundStyle(.secondary) }
                     }
                     if log.kind != .run {
                         ForEach(log.exercises) { entry in
@@ -118,12 +120,10 @@ struct LogView: View {
                                     .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
                             }
                             .padding(.vertical, 4).tapArea()
-                            .contextMenu {
-                                ExercisePickerItems(group: ExerciseLibrary.group(of: entry.name),
+                            .changeExercise(group: ExerciseLibrary.group(of: entry.name),
                                                     excluding: Set(log.exercises.map { $0.name.lowercased() })) { template in
                                     store.renameLoggedExercise(logID: log.id, entryID: entry.id, to: template)
                                 }
-                            }
                         }
                     } else if let pain = log.pain {
                         painSummary(pain)
@@ -175,13 +175,15 @@ struct LogView: View {
             let selected = names.contains(exerciseName) ? exerciseName : names[0]
             let points = Progression.history(of: selected, in: store.logs)
             VStack(alignment: .leading, spacing: 14) {
-                Menu {
-                    ForEach(names, id: \.self) { name in Button(name) { exerciseName = name } }
-                } label: {
+                Button { searchProgress = true } label: {
                     HStack {
-                        Text(selected).font(.system(size: 18, weight: .bold, design: .rounded))
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .bold))
-                    }.foregroundStyle(.primary)
+                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.accent)
+                        Text(selected).font(.headline).foregroundStyle(.primary)
+                        Spacer()
+                    }.padding(14).glass(radius: 18)
+                }.buttonStyle(PressStyle())
+                .sheet(isPresented: $searchProgress) {
+                    ProgressSearch(names: names, selection: $exerciseName)
                 }
                 if let first = points.first, let last = points.last {
                     let change = last.weight - first.weight
@@ -308,5 +310,28 @@ struct TrophyCard: View {
             Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity).padding(.vertical, 12).glass(color, radius: 18)
+    }
+}
+
+private struct ProgressSearch: View {
+    let names: [String]
+    @Binding var selection: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    var body: some View {
+        let results = names.filter { ExerciseLibrary.matches($0, query: query, group: ExerciseLibrary.group(of: $0)) }
+        NavigationStack {
+            List(results, id: \.self) { name in
+                Button(name) { selection = name; dismiss() }
+            }
+            .overlay { if results.isEmpty { ContentUnavailableView.search(text: query) } }
+            .navigationTitle("Progress").navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Exercise or muscle group")
+            .autocorrectionDisabled()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
     }
 }

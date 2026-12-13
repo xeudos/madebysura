@@ -197,7 +197,7 @@ struct PainCheck: Codable, Equatable {
     var worst: Int? { [lastInterval, rightAfter, onWaking, hourLater].compactMap { $0 }.max() }
 }
 
-enum LogKind: String, Codable { case gym, run, timer }
+enum LogKind: String, Codable { case gym, run, timer, bouldering }
 
 struct SessionLog: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -211,6 +211,10 @@ struct SessionLog: Codable, Identifiable, Equatable {
     /// Which step of the run plan this was, and whether its result already moved the plan.
     var runStepID: String?
     var progressed: Bool?
+
+    static func bouldering(at date: Date, minutes: Int = 0) -> SessionLog {
+        SessionLog(date: date, kind: .bouldering, title: "Bouldering", duration: minutes * 60)
+    }
 
     var volume: Double {
         exercises.filter { !$0.isRehab && $0.kind != .assist }

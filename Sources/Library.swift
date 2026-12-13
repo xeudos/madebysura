@@ -127,3 +127,20 @@ enum ExerciseLibrary {
     }
 }
 
+
+extension ExerciseLibrary {
+    static func matches(_ name: String, query: String, group: MuscleGroup? = nil) -> Bool {
+        let text = name + " " + (group?.title ?? "")
+        return query.split { !$0.isLetter && !$0.isNumber }.allSatisfy {
+            text.localizedStandardContains(String($0))
+        }
+    }
+
+    static func search(_ query: String, excluding: Set<String>) -> [Exercise] {
+        all.filter {
+            let key = $0.name.lowercased()
+            return !notYet.contains(key) && !excluding.contains(key)
+                && matches($0.name, query: query, group: $0.group)
+        }
+    }
+}

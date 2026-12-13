@@ -20,7 +20,7 @@ final class WorkoutStore: ObservableObject {
     @Published var runStepID: String { didSet { defaults.set(runStepID, forKey: "runStep.v1") } }
     /// Start gym and run sessions with the 10-minute stretch.
     /// Sessions per week you aim for (gym and runs together).
-    @Published var weeklyGoal: Int { didSet { defaults.set(weeklyGoal, forKey: "weeklyGoal.v1") } }
+    @Published var weeklyGoal: Int { didSet { defaults.set(weeklyGoal, forKey: "weeklyGoal.v35") } }
     @Published var stretchFirst: Bool { didSet { defaults.set(stretchFirst, forKey: "stretchFirst.v1") } }
     @Published var storageError: String?
     var countdownSeconds: Int {
@@ -60,7 +60,7 @@ final class WorkoutStore: ObservableObject {
         }
         runStepID = defaults.string(forKey: "runStep.v1") ?? "p1-2"
         stretchFirst = defaults.object(forKey: "stretchFirst.v1") == nil ? true : defaults.bool(forKey: "stretchFirst.v1")
-        weeklyGoal = defaults.object(forKey: "weeklyGoal.v1") == nil ? 3 : defaults.integer(forKey: "weeklyGoal.v1")
+        weeklyGoal = defaults.object(forKey: "weeklyGoal.v35") == nil ? 4 : defaults.integer(forKey: "weeklyGoal.v35")
         var savedRoutines: [Routine] = load("routines.v1", fallback: Routine.starters)
         if !defaults.bool(forKey: "ankleRehab.v31") {
             savedRoutines = Routine.migrateToAnkleRehab(savedRoutines)
@@ -195,7 +195,10 @@ extension WorkoutStore {
         setWeight(suggestion.to, for: suggestion.exerciseID, alternative: suggestion.alternative)
     }
 
-    func add(_ log: SessionLog) { logs.insert(log, at: 0) }
+    func add(_ log: SessionLog) {
+        let index = logs.firstIndex { $0.date <= log.date } ?? logs.endIndex
+        logs.insert(log, at: index)
+    }
 
     /// Saves pain scores. Once the morning score is in, the run plan moves on (green),
     /// stays (orange) or steps back (red) — once per run, and only for the current step.

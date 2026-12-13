@@ -80,18 +80,25 @@ enum Achievements {
         let all = previous + [log]
 
         let count = all.filter { $0.kind == log.kind }.count
+        let activity: String
+        switch log.kind {
+        case .gym: activity = "gym session"
+        case .run: activity = "run"
+        case .bouldering: activity = "bouldering session"
+        case .timer: activity = "timer session"
+        }
         if count == 1 {
             result.append(Celebration(id: "first-\(log.kind.rawValue)", kind: .first, icon: "sparkles",
-                                      title: log.kind == .gym ? "First gym session logged" : "First run logged",
+                                      title: "First \(activity) logged",
                                       detail: "Every streak starts with one."))
         } else if sessionMilestones.contains(count) {
             result.append(Celebration(id: "count-\(count)", kind: .milestone, icon: "star.circle.fill",
-                                      title: "\(count) \(log.kind == .gym ? "gym sessions" : "runs")",
+                                      title: "\(count) \(activity)s",
                                       detail: "That's \(count) times you showed up."))
         }
 
         let thisWeek = sessionsThisWeek(all, now: now)
-        if weeklyGoal > 0 && thisWeek == weeklyGoal {
+        if weeklyGoal > 0 && thisWeek == weeklyGoal && sessionsThisWeek(previous, now: now) < weeklyGoal {
             result.append(Celebration(id: "goal", kind: .goal, icon: "target",
                                       title: "Weekly goal reached",
                                       detail: "\(weeklyGoal) of \(weeklyGoal) sessions this week."))
@@ -99,7 +106,7 @@ enum Achievements {
 
         let streak = weekStreak(all, now: now)
         let firstThisWeek = sessionsThisWeek(previous, now: now) == 0
-        if streak >= 2 && firstThisWeek {
+        if streak >= 2 && firstThisWeek && thisWeek > 0 {
             result.append(Celebration(id: "streak", kind: .streak, icon: "flame.fill",
                                       title: "\(streak) weeks in a row",
                                       detail: "Your streak keeps going."))

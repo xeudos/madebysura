@@ -76,3 +76,22 @@ final class SessionControlsTests: XCTestCase {
         add(screenshot)
     }
 }
+
+final class GymDashboardTests: XCTestCase {
+    func testBoulderingFromGym() {
+        let app = XCUIApplication()
+        app.launch()
+        let climb = app.buttons["Log bouldering"]
+        XCTAssertTrue(climb.waitForExistence(timeout: 15))
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Gym weekly dashboard"
+        shot.lifetime = .keepAlways
+        add(shot)
+        climb.tap()
+        let save = app.buttons["Save session"]
+        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        if !save.isHittable { app.swipeUp() }
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Bouldering logged"].waitForExistence(timeout: 8))
+    }
+}
