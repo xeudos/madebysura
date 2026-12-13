@@ -240,3 +240,28 @@ final class SwitchExerciseTests: XCTestCase {
         }
     }
 }
+
+final class ChangeExerciseTests: XCTestCase {
+    func testReplaceBeforeStartAndRenameOnSummary() async {
+        let items = ["Bench", "Incline"].map { PlannedExercise(exercise: Exercise(name: $0, weight: 20, sets: 1, reps: 8, rest: 60, group: .chest)) }
+        await MainActor.run {
+            let session = GymSession(title: "B", items: items, gym: .regular, getReady: 5, transition: 120,
+                                     cue: .off, countdownSeconds: 3, haptics: false, awake: false)
+            session.start()
+            session.replaceExercise(at: 1, with: Exercise(name: "Cable fly", weight: 10, reps: 12, group: .chest))
+            XCTAssertEqual(session.name(1), "Cable fly")
+            XCTAssertEqual(session.logs[1].name, "Cable fly")
+            XCTAssertTrue(session.namesInSession.contains("cable fly"))
+            session.chooseNext(0)
+            session.skip()
+            session.finishSet()
+            session.chooseNext(1)
+            session.skip()
+            session.finishSet()
+            XCTAssertEqual(session.step, .done)
+            session.renameLog(0, to: Exercise(name: "Chest press machine", weight: 50))
+            XCTAssertEqual(session.log?.exercises.first?.name, "Chest press machine")
+            session.end()
+        }
+    }
+}

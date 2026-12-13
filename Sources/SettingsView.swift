@@ -35,6 +35,13 @@ struct SettingsView: View {
 
                 Section {
                     LabeledContent("Get ready before each set", value: "5 s")
+                    Stepper(value: $store.weeklyGoal, in: 1...7) {
+                        HStack {
+                            Text("Weekly goal")
+                            Spacer()
+                            Text("\(store.weeklyGoal) sessions").foregroundStyle(.secondary)
+                        }
+                    }
                     Toggle("Start gym and runs with a 10 min stretch", isOn: $store.stretchFirst)
                     Picker("Gym", selection: $store.gym) {
                         ForEach(GymLocation.allCases) { Text($0.rawValue).tag($0) }
@@ -57,7 +64,7 @@ struct SettingsView: View {
                             .background(Theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Interval").font(.system(size: 17, weight: .semibold))
-                            Text("Made by Sura · 3.3.1").font(.caption).foregroundStyle(.secondary)
+                            Text("Made by Sura · 3.4.0").font(.caption).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 6)
                 } footer: { Text("Your favorites, routines and log stay on this device. No account, ads, or subscriptions.") }

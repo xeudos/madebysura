@@ -36,6 +36,7 @@ struct RunView: View {
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
             }
             .background(AmbientBackground(primary: Theme.blue, secondary: Theme.lime))
+            .overlay { if verdict == .green { ConfettiBurst(trigger: 0).ignoresSafeArea() } }
             .navigationTitle("Run")
             .confirmationDialog(choosing.map { "Make \"\($0.title)\" your next run?" } ?? "",
                                 isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }),
@@ -165,7 +166,9 @@ struct RunView: View {
                 Text("Next: \(step.title)").font(.system(size: 13)).foregroundStyle(.secondary)
             }
             Spacer()
-            Button { withAnimation { self.verdict = nil } } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }
+            Button { withAnimation { self.verdict = nil } } label: {
+                Image(systemName: "xmark").foregroundStyle(.secondary).frame(width: 44, height: 44).tapArea()
+            }
                 .buttonStyle(.plain)
         }
         .padding(16).panel(tint: color)

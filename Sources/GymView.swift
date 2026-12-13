@@ -22,6 +22,8 @@ struct GymView: View {
                     .pickerStyle(.segmented)
                     .padding(.bottom, 4)
 
+                    WeekCard()
+
                     if !rehab.isEmpty {
                         Button { showRehab = true } label: {
                             VStack(alignment: .leading, spacing: 8) {
@@ -354,7 +356,7 @@ struct RoutineDetailView: View {
             }
         } label: {
             Label("Add exercise", systemImage: "plus").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12)
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12).tapArea()
         }
     }
 
@@ -365,7 +367,7 @@ struct RoutineDetailView: View {
     private func addButton(title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: "plus").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12)
+                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 12).tapArea()
         }.buttonStyle(.plain)
     }
 }
@@ -501,3 +503,36 @@ struct SlideToShuffle<Content: View>: View {
     }
 }
 
+
+/// This week's progress towards your goal and your streak, at the top of the Gym tab.
+struct WeekCard: View {
+    @EnvironmentObject private var store: WorkoutStore
+
+    var body: some View {
+        let week = Achievements.sessionsThisWeek(store.logs)
+        let goal = max(1, store.weeklyGoal)
+        let streak = Achievements.weekStreak(store.logs)
+        let reached = week >= goal
+        return HStack(spacing: 16) {
+            ProgressRing(progress: min(1, Double(week) / Double(goal)), color: Theme.lime, lineWidth: 8) {
+                Text("\(week)/\(goal)").font(Theme.numerals(17)).monospacedDigit()
+            }
+            .frame(width: 64, height: 64)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(reached ? "Weekly goal reached!" : "This week").font(.system(size: 17, weight: .semibold))
+                Text(reached ? "Anything extra is a bonus." : "\(goal - week) more to hit your goal of \(goal).")
+                    .font(.system(size: 13)).foregroundStyle(.secondary)
+                if streak > 0 {
+                    Label("\(streak) \(streak == 1 ? "week" : "weeks") in a row", systemImage: "flame.fill")
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.red)
+                }
+            }
+            Spacer(minLength: 0)
+            if reached {
+                Image(systemName: "checkmark.seal.fill").font(.system(size: 26)).foregroundStyle(Theme.lime)
+                    .symbolEffect(.bounce, value: reached)
+            }
+        }
+        .padding(16).panel(tint: reached ? Theme.lime : nil)
+    }
+}

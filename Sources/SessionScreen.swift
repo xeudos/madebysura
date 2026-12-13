@@ -9,6 +9,8 @@ struct SessionScreen: View {
     @State private var pain = PainCheck()
     @State private var logged = false
     @State private var completed = false
+    @State private var cheer = "Well done!"
+    @State private var celebrations: [Celebration] = []
     @State private var excludedExercises: Set<UUID> = []
     private let runStepID: String?
     /// When set, the screen hands over instead of showing "Session complete" (e.g. stretch before the gym).
@@ -100,6 +102,18 @@ struct SessionScreen: View {
         // Controls live outside the scroll content, so text, errors and display size cannot push them off screen.
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
         .background(PhaseBackdrop(color: session.preparing ? Theme.accent : color))
+        .overlay {
+            if session.finished && onComplete == nil { ConfettiBurst(trigger: 0).ignoresSafeArea() }
+        }
+        .onChange(of: session.finished) { _, finished in
+            guard finished, onComplete == nil else { return }
+            cheer = Achievements.cheer(Int(Date().timeIntervalSince1970))
+            if session.workout.trackPain {
+                let run = SessionLog(date: Date(), kind: .run, title: session.workout.name,
+                                     duration: Int(session.actualSeconds.rounded()))
+                celebrations = Achievements.celebrations(for: run, previous: store.logs, weeklyGoal: store.weeklyGoal)
+            }
+        }
         .interactiveDismissDisabled()
         .task { await session.start() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { session.refresh() } }
@@ -139,7 +153,9 @@ struct SessionScreen: View {
         Image(systemName: "checkmark.circle.fill")
             .font(.system(size: 72, weight: .regular)).foregroundStyle(Theme.success)
             .symbolEffect(.bounce, value: session.finished)
-        Text("Session complete").font(.system(size: 30, weight: .semibold, design: .rounded))
+        Text(cheer).font(.system(size: 30, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
+        Text("Session complete").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
+        if !celebrations.isEmpty { CelebrationCards(celebrations: celebrations) }
         Text(clockText(Int(session.actualSeconds.rounded())))
             .font(Theme.numerals(60, weight: .heavy)).monospacedDigit()
         Text("Time trained").font(.subheadline).foregroundStyle(.secondary)
@@ -153,6 +169,7 @@ struct SessionScreen: View {
                     } label: {
                         Label("\(entry.name) · \(entry.sets.count) × 8",
                               systemImage: excludedExercises.contains(entry.exerciseID) ? "circle" : "checkmark.circle.fill")
+                            .padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading).tapArea()
                     }.buttonStyle(.plain)
                 }
             }.padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
@@ -188,7 +205,8 @@ struct SessionScreen: View {
                 } else {
                     Button { session.restartInterval() } label: {
                         Label("Restart interval", systemImage: "arrow.counterclockwise")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).frame(minHeight: 32)
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 24).frame(minHeight: 44).tapArea()
                     }.buttonStyle(.plain).accessibilityIdentifier("session.restart")
                 }
                 HStack(spacing: 12) {

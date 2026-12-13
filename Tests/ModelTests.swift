@@ -300,3 +300,53 @@ final class PushExtrasTests: XCTestCase {
         XCTAssertTrue(seen.contains("Incline bench press"))
     }
 }
+
+final class AchievementTests: XCTestCase {
+    private func day(_ offset: Int, from base: Date = Date(timeIntervalSince1970: 1_765_000_000)) -> Date {
+        base.addingTimeInterval(Double(offset) * 86_400)
+    }
+    private func gym(_ date: Date, _ entries: [(String, Double)]) -> SessionLog {
+        SessionLog(date: date, kind: .gym, title: "A", gym: .regular, duration: 1800,
+                   exercises: entries.map { ExerciseLog(exerciseID: UUID(), name: $0.0, kind: .total,
+                                                        sets: [SetLog(reps: 8, weight: $0.1)]) })
+    }
+
+    func testRecordsStreakGoalAndMilestones() {
+        let now = day(0)
+        let lastWeek = gym(day(-7), [("Leg extension", 65), ("Hip abduction", 70)])
+        let twoWeeks = gym(day(-14), [("Leg extension", 60)])
+        let today = gym(now, [("Leg extension", 67.5), ("Hip abduction", 70), ("Glute bridge", 10)])
+        let wins = Achievements.celebrations(for: today, previous: [twoWeeks, lastWeek], weeklyGoal: 1, now: now)
+        let ids = wins.map(\.id)
+        XCTAssertTrue(ids.contains("pr-Leg extension"), "Heavier than ever")
+        XCTAssertFalse(ids.contains("pr-Hip abduction"), "Same weight is not a record")
+        XCTAssertFalse(ids.contains("pr-Glute bridge"), "First time is not a record")
+        XCTAssertTrue(ids.contains("goal"))
+        XCTAssertTrue(ids.contains("streak"))
+        XCTAssertEqual(Achievements.weekStreak([twoWeeks, lastWeek, today], now: now), 3)
+        XCTAssertEqual(wins.first { $0.id == "streak" }?.title, "3 weeks in a row")
+    }
+
+    func testFirstSessionAndCounts() {
+        let first = gym(day(0), [("Leg extension", 65)])
+        XCTAssertTrue(Achievements.celebrations(for: first, previous: [], weeklyGoal: 3, now: day(0)).contains { $0.kind == .first })
+        let four = (1...4).map { gym(day(-$0 * 8), [("Leg extension", 60)]) }
+        let fifth = Achievements.celebrations(for: gym(day(0), [("Leg extension", 60)]), previous: four, weeklyGoal: 3, now: day(0))
+        XCTAssertTrue(fifth.contains { $0.id == "count-5" })
+    }
+
+    func testStreakBreaksAndCountsFromLastWeek() {
+        let now = day(0)
+        XCTAssertEqual(Achievements.weekStreak([gym(day(-7), [])], now: now), 1, "Last week still counts")
+        XCTAssertEqual(Achievements.weekStreak([gym(day(-21), [])], now: now), 0)
+        XCTAssertEqual(Achievements.weekStreak([], now: now), 0)
+    }
+
+    func testVolumeMilestoneAndCheer() {
+        let big = gym(day(-3), [("Leg extension", 1000)])  // 8 000 kg
+        let today = gym(day(0), [("Leg extension", 300)])   // + 2 400 kg crosses 10 000
+        XCTAssertTrue(Achievements.celebrations(for: today, previous: [big], weeklyGoal: 9, now: day(0)).contains { $0.id == "volume" })
+        XCTAssertFalse(Achievements.cheer(-7).isEmpty)
+        XCTAssertEqual(formatThousands(10_000), "10.000")
+    }
+}

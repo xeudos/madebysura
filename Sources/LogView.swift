@@ -70,6 +70,7 @@ struct LogView: View {
                             description: Text("Finish a gym session or a run session and it shows up here."))
                             .padding(.top, 40)
                     } else if mode == 0 {
+                        TrophyCard()
                         sessions
                     } else if mode == 1 {
                         progress
@@ -115,6 +116,13 @@ struct LogView: View {
                                 Spacer()
                                 Text("\(entry.kind.format(entry.topWeight)) · \(entry.sets.map { String($0.reps) }.joined(separator: "/"))")
                                     .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4).tapArea()
+                            .contextMenu {
+                                ExercisePickerItems(group: ExerciseLibrary.group(of: entry.name),
+                                                    excluding: Set(log.exercises.map { $0.name.lowercased() })) { template in
+                                    store.renameLoggedExercise(logID: log.id, entryID: entry.id, to: template)
+                                }
                             }
                         }
                     } else if let pain = log.pain {
@@ -267,3 +275,38 @@ private struct PainEditor: View {
     }
 }
 
+
+/// Streak, weekly goal, sessions and records at a glance.
+struct TrophyCard: View {
+    @EnvironmentObject private var store: WorkoutStore
+
+    var body: some View {
+        let week = Achievements.sessionsThisWeek(store.logs)
+        let streak = Achievements.weekStreak(store.logs)
+        let records = Achievements.bests(store.logs).count
+        let volume = Achievements.totalVolume(store.logs)
+        return VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                tile("flame.fill", Theme.red, "\(streak)", streak == 1 ? "week streak" : "weeks streak")
+                tile("target", Theme.lime, "\(week)/\(store.weeklyGoal)", "this week")
+                tile("trophy.fill", Theme.orange, "\(records)", "records")
+            }
+            HStack {
+                Label("\(store.logs.count) sessions", systemImage: "checkmark.seal.fill")
+                Spacer()
+                Label("\(formatThousands(volume)) kg lifted", systemImage: "scalemass.fill")
+            }
+            .font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+        }
+        .padding(16).panel()
+    }
+
+    private func tile(_ icon: String, _ color: Color, _ value: String, _ label: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(color)
+            Text(value).font(Theme.numerals(22)).monospacedDigit()
+            Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 12).glass(color, radius: 18)
+    }
+}

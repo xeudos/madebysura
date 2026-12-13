@@ -8,6 +8,9 @@ struct GymSessionScreen: View {
     @State private var confirmEnd = false
     @State private var applied: Set<UUID> = []
     @State private var saved = false
+    @State private var celebrations: [Celebration]?
+    @State private var cheer = "Well done!"
+    @State private var confettiTrigger = 0
     @State private var excludedFromLog: Set<UUID> = []
     @State private var stretching: Bool
     private let cue: CueMode
@@ -83,11 +86,31 @@ struct GymSessionScreen: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { controls }
         .background(PhaseBackdrop(color: color))
+        .overlay {
+            if session.step == .done { ConfettiBurst(trigger: confettiTrigger).ignoresSafeArea() }
+        }
+        .onChange(of: session.step) { _, step in
+            guard step == .done, celebrations == nil, let log = session.log else { return }
+            celebrations = Achievements.celebrations(for: log, previous: store.logs, weeklyGoal: store.weeklyGoal)
+            cheer = Achievements.cheer(Int(Date().timeIntervalSince1970))
+            if store.haptics {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                }
+            }
+        }
         .interactiveDismissDisabled()
         .onAppear {
             let target = store
+            let current = session
             session.onWeightChange = { id, weight, alternative in
-                target.setWeight(weight, for: id, alternative: alternative)
+                if target.exercise(id) != nil {
+                    target.setWeight(weight, for: id, alternative: alternative)
+                } else if let picked = current.items.first(where: { $0.exercise.id == id })?.exercise {
+                    // Picked in this session, not part of a routine: remember its weight by name.
+                    target.remember(picked)
+                }
             }
             session.start()
         }
@@ -157,9 +180,16 @@ struct GymSessionScreen: View {
     private func chooseList(first: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
+                if !first {
+                    let done = session.logs.filter { !$0.sets.isEmpty }.count
+                    Label("Nice! \(done) of \(session.items.count) exercises done", systemImage: "checkmark.seal.fill")
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.success)
+                        .padding(.bottom, 4)
+                }
                 Text(first ? "Which exercise first?" : "Choose your next exercise")
                     .font(.system(size: 26, weight: .semibold, design: .rounded))
-                Text(first ? "Machine taken? Just start with another one." : "Pick whatever is free.")
+                Text(first ? "Machine taken? Start with another one. Hold a card to change it."
+                     : "Pick whatever is free. Hold a card to change it.")
                     .font(.system(size: 15)).foregroundStyle(.secondary)
             }
             .padding(.bottom, 4)
@@ -182,6 +212,12 @@ struct GymSessionScreen: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
+                .contextMenu {
+                    ExercisePickerItems(group: session.items[index].exercise.group ?? ExerciseLibrary.group(of: session.name(index)),
+                                        excluding: session.namesInSession) { template in
+                        session.replaceExercise(at: index, with: ExerciseLibrary.fresh(template, remembered: store.remembered))
+                    }
+                }
                 .accessibilityIdentifier("gym.choose.\(index)")
             }
         }
@@ -282,7 +318,12 @@ struct GymSessionScreen: View {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(Theme.success)
                 .symbolEffect(.bounce, value: session.step)
                 .padding(.top, 10)
-            Text("Session complete").font(.system(size: 28, weight: .semibold, design: .rounded))
+            Text(cheer).font(.system(size: 28, weight: .semibold, design: .rounded))
+                .multilineTextAlignment(.center)
+            Text("Session complete").font(.system(size: 15, weight: .medium)).foregroundStyle(.secondary)
+            if let celebrations, !celebrations.isEmpty {
+                CelebrationCards(celebrations: celebrations)
+            }
             HStack(spacing: 10) {
                 stat(minutesText(session.log?.duration ?? session.elapsedTotal), "Time")
                 stat("\(session.doneSets)", "Sets")
@@ -315,7 +356,7 @@ struct GymSessionScreen: View {
                 }.padding(18).frame(maxWidth: .infinity, alignment: .leading).panel()
             }
             VStack(alignment: .leading, spacing: 14) {
-                SmallLabel(title: "Select to save · tap reps to edit · +/− to fix the weight")
+                SmallLabel(title: "Tap to (de)select · hold a name to change it · +/− fixes the weight")
                 ForEach(Array(session.logs.enumerated()), id: \.offset) { index, entry in
                     if !entry.sets.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
@@ -326,7 +367,14 @@ struct GymSessionScreen: View {
                                 } label: {
                                     Label(entry.name, systemImage: excludedFromLog.contains(entry.exerciseID) ? "circle" : "checkmark.circle.fill")
                                         .font(.system(size: 14, weight: .semibold))
+                                        .padding(.vertical, 6).tapArea()
                                 }.buttonStyle(.plain)
+                                .contextMenu {
+                                    ExercisePickerItems(group: ExerciseLibrary.group(of: entry.name),
+                                                        excluding: Set(session.logs.map { $0.name.lowercased() })) { template in
+                                        session.renameLog(index, to: template)
+                                    }
+                                }
                                 Spacer()
                                 HStack(spacing: 8) {
                                     RoundIconButton(icon: "minus", size: 30) {
@@ -389,7 +437,8 @@ struct GymSessionScreen: View {
                 if isResting {
                     Button { session.extendRest(by: 30) } label: {
                         Label("+30 s rest", systemImage: "plus.circle")
-                            .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary).frame(minHeight: 30)
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+                            .padding(.horizontal, 24).frame(minHeight: 44).tapArea()
                     }.buttonStyle(.plain)
                 }
                 HStack(spacing: 12) {

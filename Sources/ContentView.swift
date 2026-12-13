@@ -236,7 +236,7 @@ struct TimerHome: View {
         } label: {
             Label("Add block", systemImage: "plus")
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity).padding(.vertical, 10)
+                .frame(maxWidth: .infinity).padding(.vertical, 10).tapArea()
         }
     }
 

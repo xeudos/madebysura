@@ -145,12 +145,12 @@ extension View {
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
             let base: Glass = tint.map { Glass.regular.tint($0.opacity(0.14)) } ?? .regular
-            self.glassEffect(interactive ? base.interactive() : base, in: shape)
+            self.glassEffect(interactive ? base.interactive() : base, in: shape).contentShape(shape)
         } else {
-            self.modifier(FrostedGlass(tint: tint, radius: radius))
+            self.modifier(FrostedGlass(tint: tint, radius: radius)).contentShape(shape)
         }
         #else
-        self.modifier(FrostedGlass(tint: tint, radius: radius))
+        self.modifier(FrostedGlass(tint: tint, radius: radius)).contentShape(shape)
         #endif
     }
 
@@ -159,14 +159,14 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         #if compiler(>=6.2)
         if #available(iOS 26.0, *) {
-            self.glassEffect(Glass.regular.tint(color).interactive(), in: shape)
+            self.glassEffect(Glass.regular.tint(color).interactive(), in: shape).contentShape(shape)
         } else {
-            self.background(color.gradient, in: shape)
+            self.background(color.gradient, in: shape).contentShape(shape).contentShape(shape)
                 .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)],
                                                      startPoint: .top, endPoint: .bottom), lineWidth: 1))
         }
         #else
-        self.background(color.gradient, in: shape)
+        self.background(color.gradient, in: shape).contentShape(shape)
             .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.05)],
                                                  startPoint: .top, endPoint: .bottom), lineWidth: 1))
         #endif
@@ -267,5 +267,137 @@ struct RoundIconButton: View {
                 .frame(width: size, height: size)
                 .glass(radius: size / 2, interactive: true)
         }.buttonStyle(PressStyle())
+    }
+}
+
+extension View {
+    /// Makes the whole frame of a label tappable, not just its text.
+    func tapArea() -> some View { contentShape(Rectangle()) }
+}
+
+/// A short burst of pastel confetti for a positive moment. Purely visual.
+struct ConfettiBurst: View {
+    var trigger: Int
+    @State private var start: Date?
+    @State private var pieces: [Piece] = []
+    private let duration = 3.0
+
+    private struct Piece {
+        let vx: Double, vy: Double, spin: Double, size: Double, color: Color, round: Bool
+    }
+
+    var body: some View {
+        Group {
+            if let start {
+                TimelineView(.animation) { context in
+                    Canvas { ctx, size in
+                        let t = context.date.timeIntervalSince(start)
+                        guard t >= 0, t < duration else { return }
+                        let fade = t > duration - 0.8 ? max(0, (duration - t) / 0.8) : 1
+                        for piece in pieces {
+                            let x = size.width / 2 + piece.vx * t
+                            let y = size.height * 0.3 + piece.vy * t + 0.5 * 980 * t * t
+                            var c = ctx
+                            c.translateBy(x: x, y: y)
+                            c.rotate(by: .degrees(piece.spin * t))
+                            let rect = CGRect(x: -piece.size / 2, y: -piece.size / 4, width: piece.size, height: piece.size / 2)
+                            let path = piece.round ? Path(ellipseIn: rect) : Path(roundedRect: rect, cornerRadius: 1.5)
+                            c.fill(path, with: .color(piece.color.opacity(fade)))
+                        }
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear { fire() }
+        .onChange(of: trigger) { _, _ in fire() }
+    }
+
+    private func fire() {
+        let colors = [Theme.lime, Theme.orange, Theme.blue, Theme.red, Theme.purple, Theme.mint]
+        pieces = (0..<90).map { i in
+            Piece(vx: Double.random(in: -320...320), vy: Double.random(in: -820 ... -320),
+                  spin: Double.random(in: -540...540), size: Double.random(in: 7...13),
+                  color: colors[i % colors.count], round: i % 3 == 0)
+        }
+        let now = Date()
+        start = now
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+            if start == now { start = nil }
+        }
+    }
+}
+
+/// The positive moments of a session, appearing one after another.
+struct CelebrationCards: View {
+    let celebrations: [Celebration]
+    @State private var shown = false
+
+    private func color(_ kind: Celebration.Kind) -> Color {
+        switch kind {
+        case .record: return Theme.orange
+        case .streak: return Theme.red
+        case .goal: return Theme.lime
+        case .milestone: return Theme.purple
+        case .first: return Theme.blue
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(Array(celebrations.enumerated()), id: \.element.id) { index, item in
+                HStack(spacing: 14) {
+                    Image(systemName: item.icon).font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(color(item.kind)).frame(width: 46, height: 46)
+                        .glass(color(item.kind), radius: 23)
+                        .symbolEffect(.bounce, value: shown)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title).font(.system(size: 16, weight: .semibold))
+                        Text(item.detail).font(.system(size: 13)).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(14).panel(radius: 22, tint: color(item.kind))
+                .opacity(shown ? 1 : 0)
+                .offset(y: shown ? 0 : 18)
+                .scaleEffect(shown ? 1 : 0.96)
+                .animation(.spring(response: 0.5, dampingFraction: 0.75).delay(0.25 + Double(index) * 0.15), value: shown)
+            }
+        }
+        .onAppear { shown = true }
+    }
+}
+
+/// Long-press menu items to change an exercise into another one from the library.
+struct ExercisePickerItems: View {
+    let group: MuscleGroup?
+    let excluding: Set<String>
+    let onPick: (Exercise) -> Void
+
+    private func options(_ group: MuscleGroup) -> [Exercise] {
+        ExerciseLibrary.exercises(in: group).filter {
+            !excluding.contains($0.name.lowercased()) && !ExerciseLibrary.notYet.contains($0.name.lowercased())
+        }
+    }
+
+    var body: some View {
+        if let group {
+            Section("Change to · \(group.title)") {
+                ForEach(options(group)) { template in
+                    Button(template.name) { onPick(template) }
+                }
+            }
+        }
+        Menu(group == nil ? "Change to…" : "Other exercises") {
+            ForEach(MuscleGroup.allCases.filter { $0 != group }) { other in
+                Menu(other.title) {
+                    ForEach(options(other)) { template in
+                        Button(template.name) { onPick(template) }
+                    }
+                }
+            }
+        }
     }
 }

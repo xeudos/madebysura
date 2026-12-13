@@ -285,7 +285,32 @@ final class GymSession: ObservableObject {
         return logs[item].sets[set - 1].reps
     }
 
-    var suggestions: [WeightSuggestion] { Progression.suggestions(for: items, logs: logs) }
+    /// Log entries you renamed on the summary: no weight suggestion for those.
+    private var renamed: Set<UUID> = []
+    var suggestions: [WeightSuggestion] {
+        Progression.suggestions(for: items, logs: logs).filter { !renamed.contains($0.exerciseID) }
+    }
+
+    /// Exercises already in this session (lower-cased), to keep pickers from offering them twice.
+    var namesInSession: Set<String> { Set(items.indices.map { name($0).lowercased() }) }
+
+    /// Replace an exercise you have not started yet with another one (long-press on "Choose next").
+    func replaceExercise(at index: Int, with exercise: Exercise) {
+        guard items.indices.contains(index), logs[index].sets.isEmpty else { return }
+        items[index].exercise = exercise
+        items[index].alternative = false
+        logs[index] = ExerciseLog(exerciseID: exercise.id, name: exercise.name, kind: exercise.kind,
+                                  isRehab: items[index].isRehab, sets: [])
+    }
+
+    /// You did a different exercise than logged: fix its name on the summary.
+    func renameLog(_ index: Int, to exercise: Exercise) {
+        guard logs.indices.contains(index) else { return }
+        logs[index].name = exercise.name
+        logs[index].kind = exercise.kind
+        renamed.insert(logs[index].exerciseID)
+        if case .done = step { rebuildLog() }
+    }
 
     func end() {
         timer?.invalidate()

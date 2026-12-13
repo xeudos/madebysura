@@ -19,6 +19,8 @@ final class WorkoutStore: ObservableObject {
     /// The current step of the run plan.
     @Published var runStepID: String { didSet { defaults.set(runStepID, forKey: "runStep.v1") } }
     /// Start gym and run sessions with the 10-minute stretch.
+    /// Sessions per week you aim for (gym and runs together).
+    @Published var weeklyGoal: Int { didSet { defaults.set(weeklyGoal, forKey: "weeklyGoal.v1") } }
     @Published var stretchFirst: Bool { didSet { defaults.set(stretchFirst, forKey: "stretchFirst.v1") } }
     @Published var storageError: String?
     var countdownSeconds: Int {
@@ -58,6 +60,7 @@ final class WorkoutStore: ObservableObject {
         }
         runStepID = defaults.string(forKey: "runStep.v1") ?? "p1-2"
         stretchFirst = defaults.object(forKey: "stretchFirst.v1") == nil ? true : defaults.bool(forKey: "stretchFirst.v1")
+        weeklyGoal = defaults.object(forKey: "weeklyGoal.v1") == nil ? 3 : defaults.integer(forKey: "weeklyGoal.v1")
         var savedRoutines: [Routine] = load("routines.v1", fallback: Routine.starters)
         if !defaults.bool(forKey: "ankleRehab.v31") {
             savedRoutines = Routine.migrateToAnkleRehab(savedRoutines)
@@ -168,7 +171,27 @@ extension WorkoutStore {
         update(item)
     }
 
+    /// Keeps the weight of an exercise that is not in a routine (picked or swapped in a session).
+    func remember(_ exercise: Exercise) {
+        remembered[exercise.name.lowercased()] = exercise
+    }
+
+    /// Changes a logged exercise into another one, e.g. when you did something else.
+    func renameLoggedExercise(logID: UUID, entryID: UUID, to exercise: Exercise) {
+        guard let i = logs.firstIndex(where: { $0.id == logID }),
+              let j = logs[i].exercises.firstIndex(where: { $0.id == entryID }) else { return }
+        logs[i].exercises[j].name = exercise.name
+        logs[i].exercises[j].kind = exercise.kind
+    }
+
     func apply(_ suggestion: WeightSuggestion) {
+        if exercise(suggestion.exerciseID) == nil {
+            var known = remembered[suggestion.name.lowercased()]
+                ?? ExerciseLibrary.all.first { $0.name.lowercased() == suggestion.name.lowercased() }
+            known?.setWeight(suggestion.to, at: gym)
+            if let known { remember(known) }
+            return
+        }
         setWeight(suggestion.to, for: suggestion.exerciseID, alternative: suggestion.alternative)
     }
 
