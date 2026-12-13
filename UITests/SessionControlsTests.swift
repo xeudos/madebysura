@@ -123,6 +123,12 @@ final class GymDashboardTests: XCTestCase {
         updated.name = "Gym after activity"
         updated.lifetime = .keepAlways
         add(updated)
+        app.tabBars.buttons["Log"].tap()
+        XCTAssertTrue(app.staticTexts["Bouldering"].waitForExistence(timeout: 10))
+        let history = XCTAttachment(screenshot: app.screenshot())
+        history.name = "History after activity"
+        history.lifetime = .keepAlways
+        add(history)
     }
 }
 

@@ -153,8 +153,9 @@ struct ProgressRing<Content: View>: View {
     var body: some View {
         ZStack {
             Circle().stroke(color.opacity(0.13), lineWidth: lineWidth)
-            Circle().trim(from: 0, to: max(0.0001, min(1, progress)))
+            Circle().trim(from: 0, to: max(0, min(1, progress)))
                 .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .opacity(progress > 0 ? 1 : 0)
                 .rotationEffect(.degrees(-90))
                 .animation(.linear(duration: 0.2), value: progress)
             content

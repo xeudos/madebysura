@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SessionScreen: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var store: WorkoutStore
     @StateObject private var session: WorkoutSession
@@ -78,16 +79,7 @@ struct SessionScreen: View {
                         SwiftUI.ProgressView(value: session.snapshot.progress).tint(color)
                             .padding(.horizontal, 4)
                         if let next = session.nextPhase {
-                            HStack(spacing: 12) {
-                                ActivityMark(icon: Theme.icon(next.kind), tint: Theme.color(next.kind))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    SmallLabel(title: "Next")
-                                    Text(next.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-                                }
-                                Spacer()
-                                Text(next.exerciseID == nil ? clockText(next.duration) : "Untimed").font(Theme.numerals(16, weight: .semibold))
-                                    .monospacedDigit().foregroundStyle(.secondary)
-                            }.padding(14).glass(radius: 21)
+                            nextInterval(next)
                         }
                     }
                     Spacer(minLength: 0)
@@ -220,6 +212,26 @@ struct SessionScreen: View {
         .frame(maxWidth: 620).frame(maxWidth: .infinity)
         .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 12).background(.regularMaterial)
     }
+    private func nextInterval(_ next: WorkoutPhase) -> some View {
+        let duration = next.exerciseID == nil ? clockText(next.duration) : "Untimed"
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            HStack(spacing: 12) {
+                ActivityMark(icon: Theme.icon(next.kind), tint: Theme.color(next.kind))
+                VStack(alignment: .leading, spacing: 2) {
+                    SmallLabel(title: "Next")
+                    Text(next.name).font(.subheadline.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            Text(duration).font(.body.monospacedDigit()).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.65).layoutPriority(1)
+        }.padding(14).glass(radius: 21)
+    }
+
     private func metric(_ value: String, label: String) -> some View {
         VStack(spacing: 6) {
             SmallLabel(title: label)

@@ -69,12 +69,20 @@ struct LogView: View {
                         Text("Progress").tag(1)
                         Text("Pain").tag(2)
                     }.pickerStyle(.segmented)
-                    if mode == 0 { TrainingSummary() }
-                    if store.logs.isEmpty {
-                        ContentUnavailableView("Nothing logged yet", systemImage: "chart.line.uptrend.xyaxis",
-                            description: Text("Finish a workout or log bouldering from Gym."))
-                            .padding(.top, 40)
+                    if mode == 0 && store.logs.isEmpty {
+                        VStack(spacing: 14) {
+                            HStack(spacing: 10) {
+                                ActivityMark(icon: "dumbbell.fill", tint: Theme.lime)
+                                ActivityMark(icon: "figure.run", tint: Theme.blue)
+                                ActivityMark(icon: "figure.climbing", tint: Theme.purple)
+                            }
+                            Text("Your training history").font(.title3.weight(.semibold))
+                            Text("Finish a workout or log bouldering from Gym to see your first session here.")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center).frame(maxWidth: 280)
+                        }.padding(.top, 60)
                     } else if mode == 0 {
+                        TrainingSummary()
                         sessions
                     } else if mode == 1 {
                         progress

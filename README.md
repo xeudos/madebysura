@@ -1,6 +1,6 @@
 # Interval — Made by Sura
 
-Native SwiftUI interval timer, gym companion and return-to-running plan. Version 3.8.0.
+Native SwiftUI interval timer, gym companion and return-to-running plan. Version 3.8.1.
 
 - **Interface**: Adaptive glass, a weekly activity ring and colour-coded interval timelines. Tap Training plan in Run to change steps. In Log, expand a workout to see its exercises.
 - **Block timer builder**: Before (once) → Loop × rounds → After (once). Default loop: Get ready 5 s → Work → Rest; the last rest is skipped. Drag to reorder, swipe to remove, tap to edit, long-press to move between sections. Get ready blocks beep every second; work and rest end quietly. Beeps are the default cue; skip is instant.
