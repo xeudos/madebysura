@@ -238,3 +238,52 @@ final class ChangeExerciseTests: XCTestCase {
         }
     }
 }
+
+final class LockScreenTests: XCTestCase {
+    func testTimeAndNotice() {
+        let phase = LockPhase(id: "0", title: "Work", detail: "Next · Rest",
+                              duration: 90, elapsed: 3.2, running: true)
+        XCTAssertEqual(phase.remaining, 87)
+        XCTAssertTrue(phase.notice(at: Date()).contains("01:27"))
+        let lift = LockPhase(id: "1", title: "Row", detail: "Set 1",
+                             duration: 0, elapsed: 15, running: true)
+        XCTAssertEqual(lift.notice(at: Date()), "Set 1")
+    }
+
+    func testStaleNextDoesNotSkipTwoIntervals() async {
+        let session = await MainActor.run {
+            WorkoutSession(workout: Workout(loop: [TimerBlock(.work, 30), TimerBlock(.rest, 10)], rounds: 3),
+                           cue: .off, countdownSeconds: 3, haptics: false, awake: false)
+        }
+        await session.start()
+        await MainActor.run {
+            defer { session.end() }
+            session.advanceLocked(0)
+            session.advanceLocked(0)
+            XCTAssertEqual(session.snapshot.index, 1)
+            session.pause()
+            session.advanceLocked(1)
+            XCTAssertEqual(session.snapshot.index, 1)
+        }
+    }
+
+    func testRestNotificationCannotFinishTheNextSet() async {
+        await MainActor.run {
+            let item = PlannedExercise(exercise: Exercise(name: "Row",weight: 20,sets: 2,reps: 8,rest: 60))
+            let session = GymSession(title: "Test",items: [item],gym: .regular,getReady: 5,
+                                     cue: .off,countdownSeconds: 3,haptics: false,awake: false)
+            session.start()
+            defer { session.end() }
+            session.advanceLocked(.lift(item: 0,set: 1))
+            let rest = GymSession.Step.rest(item: 0,set: 1)
+            XCTAssertEqual(session.step,rest)
+            session.extendRest(by: 30)
+            XCTAssertEqual(session.stepDuration,90)
+            session.advanceLocked(rest)
+            session.advanceLocked(.getReady(item: 0,set: 2))
+            session.advanceLocked(rest)
+            XCTAssertEqual(session.step,.lift(item: 0,set: 2))
+            XCTAssertEqual(session.doneSets,1)
+        }
+    }
+}

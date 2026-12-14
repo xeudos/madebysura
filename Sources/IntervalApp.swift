@@ -26,6 +26,7 @@ struct IntervalApp: App {
                 .environmentObject(store)
                 .preferredColorScheme(appearance)
                 .tint(Theme.accent)
+                .onAppear { if LockMode.current == .notification { LockScreen.shared.configure() } }
         }
     }
 }

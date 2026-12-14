@@ -34,6 +34,15 @@ final class GymSession: ObservableObject {
     private let haptics: Bool
     private let awake: Bool
     private let guide = AudioGuide()
+    private let lockID = UUID()
+    private var lockEnabled = false
+
+    func lockVisibility(background: Bool) {
+        guard lockEnabled else { return }
+        refresh()
+        LockScreen.shared.visibility(lockID, background: background)
+    }
+
     private var timer: Timer?
     private var stepStart: Date?
     private var carried = 0.0
@@ -112,6 +121,7 @@ final class GymSession: ObservableObject {
     func start() {
         guard !started, !items.isEmpty else { return }
         started = true
+        lockEnabled = LockMode.current == .notification || (LockMode.current == .player && cue != .off)
         guide.mode = cue
         guide.countdownSeconds = countdownSeconds
         observer = NotificationCenter.default.addObserver(
@@ -209,6 +219,7 @@ final class GymSession: ObservableObject {
             stepStart = nil
             UIApplication.shared.isIdleTimerDisabled = false
             step = .chooseNext(after: item)
+            LockScreen.shared.stop(lockID)
         }
     }
 
@@ -217,6 +228,7 @@ final class GymSession: ObservableObject {
         carried += Date().timeIntervalSince(stepStart)
         self.stepStart = nil
         running = false
+        syncLock()
         guide.pause()
         UIApplication.shared.isIdleTimerDisabled = false
     }
@@ -224,6 +236,7 @@ final class GymSession: ObservableObject {
         guard started, step != .done, !isChoosing, !running else { return }
         stepStart = Date()
         running = true
+        syncLock()
         if isTimed { guide.play(at: trackOffset + carried) }
         UIApplication.shared.isIdleTimerDisabled = awake
     }
@@ -297,6 +310,8 @@ final class GymSession: ObservableObject {
     }
 
     func end() {
+        lockEnabled = false
+        LockScreen.shared.stop(lockID)
         timer?.invalidate()
         timer = nil
         if let observer { NotificationCenter.default.removeObserver(observer) }
@@ -326,6 +341,7 @@ final class GymSession: ObservableObject {
         lastCue = ""
         remaining = duration
         liftSeconds = 0
+        syncLock()
         UIApplication.shared.isIdleTimerDisabled = awake
     }
 
@@ -380,6 +396,7 @@ final class GymSession: ObservableObject {
 
     private func finish() {
         step = .done
+        LockScreen.shared.stop(lockID)
         running = false
         stepStart = nil
         timer?.invalidate()
@@ -413,8 +430,41 @@ final class GymSession: ObservableObject {
 
     func refresh() { tick() }
 
+    private func syncLock() {
+        guard lockEnabled, started else { return }
+        let current = step
+        let label, detail: String
+        switch current {
+        case .rest(let item, let set):
+            label = "Rest"
+            detail = "Next · \(name(item)) · Set \(set+1)"
+        case .getReady(let item, let set):
+            label = "Get ready"
+            detail = "\(name(item)) · Set \(set)"
+        case .lift(let item, let set):
+            label = name(item)
+            detail = "Set \(set) of \(items[item].exercise.sets) · \(items[item].exercise.reps) reps"
+        case .chooseNext, .done:
+            LockScreen.shared.stop(lockID)
+            return
+        }
+        let state = LockPhase(id: String(describing: current), title: label, detail: detail,
+                              duration: stepDuration, elapsed: elapsedInStep, running: running)
+        LockScreen.shared.update(lockID, state, advance: { [weak self] in
+            self?.advanceLocked(current)
+        }, pause: { [weak self] in self?.pause() }, resume: { [weak self] in self?.resume() })
+    }
+
+    func advanceLocked(_ expected: Step) {
+        guard started, running, step == expected else { return }
+        refresh()
+        guard running, step == expected else { return }
+        skip()
+    }
+
     private func tick() {
         guard running else { return }
+        defer { syncLock() }
         switch step {
         case .lift:
             liftSeconds = Int(elapsedInStep)

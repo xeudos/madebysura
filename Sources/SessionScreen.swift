@@ -106,7 +106,10 @@ struct SessionScreen: View {
         }
         .interactiveDismissDisabled()
         .task { await session.start() }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { session.refresh() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { session.lockVisibility(background: false); session.refresh() }
+            if phase == .background { session.lockVisibility(background: true) }
+        }
         .onChange(of: session.finished) { _, finished in
             guard finished, let onComplete, !completed else { return }
             completed = true

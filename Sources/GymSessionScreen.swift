@@ -114,7 +114,10 @@ struct GymSessionScreen: View {
             }
             session.start()
         }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { session.refresh() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { session.lockVisibility(background: false); session.refresh() }
+            if phase == .background { session.lockVisibility(background: true) }
+        }
         .confirmationDialog("End this session?", isPresented: $confirmEnd, titleVisibility: .visible) {
             if session.doneSets > 0 {
                 Button("Finish and review") { session.finishEarly() }

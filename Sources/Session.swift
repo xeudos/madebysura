@@ -18,6 +18,15 @@ final class WorkoutSession: ObservableObject {
     @Published private(set) var waitingForExercise = false
     @Published private(set) var completedExercises: [ExerciseLog] = []
     private var exerciseStarted: ContinuousClock.Instant?
+    private let lockID = UUID()
+    private var lockEnabled = false
+
+    func lockVisibility(background: Bool) {
+        guard lockEnabled else { return }
+        refresh()
+        LockScreen.shared.visibility(lockID, background: background)
+    }
+
     private var timer: Timer?
     private var beganAt: ContinuousClock.Instant?
     private var carried = 0.0
@@ -51,6 +60,7 @@ final class WorkoutSession: ObservableObject {
 
     func start() async {
         guard preparing else { return }
+        lockEnabled = LockMode.current == .notification || (LockMode.current == .player && cue != .off)
         guide.mode = cue
         guide.countdownSeconds = countdownSeconds
         do { try await guide.prepare(phases: phases) }
@@ -90,6 +100,7 @@ final class WorkoutSession: ObservableObject {
         timer?.invalidate()
         timer = nil
         guide.pause()
+        syncLock()
         UIApplication.shared.isIdleTimerDisabled = false
     }
     func toggle() { running ? pause() : resume() }
@@ -167,7 +178,28 @@ final class WorkoutSession: ObservableObject {
         update()
     }
     func refresh() { if running { update() } }
+    private func syncLock() {
+        guard lockEnabled, !preparing else { return }
+        guard !finished, let phase else { LockScreen.shared.stop(lockID); return }
+        let index = snapshot.index
+        let detail = nextPhase.map { "Next · \($0.name)" } ?? "Final block"
+        let state = LockPhase(id: String(index), title: phase.name, detail: detail,
+                              duration: waitingForExercise ? 0 : phase.duration,
+                              elapsed: snapshot.phaseProgress * Double(phase.duration),
+                              running: running || waitingForExercise)
+        LockScreen.shared.update(lockID, state, advance: { [weak self] in
+            self?.advanceLocked(index)
+        }, pause: { [weak self] in self?.pause() }, resume: { [weak self] in self?.resume() })
+    }
+
+    func advanceLocked(_ expected: Int) {
+        refresh()
+        guard !finished, snapshot.index == expected else { return }
+        if waitingForExercise { finishExercise() } else if running { requestSkip() }
+    }
+
     private func update() {
+        defer { syncLock() }
         guard !waitingForExercise, !finished else { return }
         let time = elapsed
         let upcoming = TimelineSnapshot.at(time, phases: phases)
@@ -223,6 +255,8 @@ final class WorkoutSession: ObservableObject {
         }
     }
     func end() {
+        lockEnabled = false
+        LockScreen.shared.stop(lockID)
         if running { pause() }
         timer?.invalidate()
         timer = nil
