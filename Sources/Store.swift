@@ -11,7 +11,9 @@ final class WorkoutStore: ObservableObject {
     @Published var cue: CueMode { didSet { defaults.set(cue.rawValue, forKey: "cue.v1") } }
     @Published var haptics: Bool { didSet { defaults.set(haptics, forKey: "haptics.v1") } }
     @Published var keepAwake: Bool { didSet { defaults.set(keepAwake, forKey: "awake.v1") } }
-    @Published var gym: GymLocation { didSet { defaults.set(gym.rawValue, forKey: "gym.v1") } }
+    @Published var hiddenExercises: Set<String> {
+        didSet { defaults.set(hiddenExercises.sorted(), forKey: "hiddenExercises.v1") }
+    }
     /// Get ready countdown before every set in the gym.
     let gymGetReady = 5
     /// Weights you set for exercises that were shuffled out, by lowercase name.
@@ -103,7 +105,7 @@ final class WorkoutStore: ObservableObject {
         cue = CueMode(rawValue: defaults.string(forKey: "cue.v1") ?? "") ?? .beeps
         haptics = defaults.object(forKey: "haptics.v1") == nil ? true : defaults.bool(forKey: "haptics.v1")
         keepAwake = defaults.object(forKey: "awake.v1") == nil ? true : defaults.bool(forKey: "awake.v1")
-        gym = GymLocation(rawValue: defaults.string(forKey: "gym.v1") ?? "") ?? .regular
+        hiddenExercises = Set(defaults.stringArray(forKey: "hiddenExercises.v1") ?? [])
         if upgradeRoutines || trimPush {
             save(routines, key: "routines.v1")
             if storageError == nil {
@@ -167,7 +169,7 @@ extension WorkoutStore {
 
     func setWeight(_ weight: Double, for id: UUID, alternative: Bool) {
         guard var item = exercise(id) else { return }
-        item.setWeight(weight, at: gym, alternative: alternative)
+        item.setWeight(weight, at: .regular, alternative: alternative)
         update(item)
     }
 
@@ -188,7 +190,7 @@ extension WorkoutStore {
         if exercise(suggestion.exerciseID) == nil {
             var known = remembered[suggestion.name.lowercased()]
                 ?? ExerciseLibrary.all.first { $0.name.lowercased() == suggestion.name.lowercased() }
-            known?.setWeight(suggestion.to, at: gym)
+            known?.setWeight(suggestion.to, at: .regular)
             if let known { remember(known) }
             return
         }
@@ -228,7 +230,7 @@ extension WorkoutStore {
         guard let r = routines.firstIndex(where: { $0.id == routineID }),
               let i = routines[r].exercises.firstIndex(where: { $0.id == exerciseID }) else { return nil }
         let old = routines[r].exercises[i]
-        let names = Set(routines[r].exercises.map(\.name))
+        let names = Set(routines[r].exercises.map(\.name)).union(hiddenExercises)
         guard let new = ExerciseLibrary.shuffle(old, excluding: names, remembered: remembered) else { return nil }
         remembered[old.name.lowercased()] = old
         routines[r].exercises[i] = new

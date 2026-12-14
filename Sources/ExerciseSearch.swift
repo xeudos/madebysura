@@ -3,17 +3,36 @@ import SwiftUI
 struct ExerciseSearch: View {
     var preferred: MuscleGroup? = nil
     var excluding: Set<String> = []
+    var inRoutine: [Exercise] = []
+    var removeFromRoutine: ((Exercise) -> Void)? = nil
     var custom: (() -> Void)? = nil
     let pick: (Exercise) -> Void
+    @EnvironmentObject private var store: WorkoutStore
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
     var body: some View {
-        let results = ExerciseLibrary.search(query, excluding: excluding)
+        let namesInRoutine = Set(inRoutine.map { $0.name.lowercased() })
+        let results = ExerciseLibrary.search(query, excluding: excluding.union(namesInRoutine).union(store.hiddenExercises))
+        let matchingRoutine = inRoutine.filter { ExerciseLibrary.matches($0.name, query: query, group: $0.group) }
         let groups = [preferred].compactMap { $0 } + MuscleGroup.allCases.filter { $0 != preferred }
         NavigationStack {
             List {
-                if results.isEmpty {
+                if let removeFromRoutine, !matchingRoutine.isEmpty {
+                    Section("In this routine") {
+                        ForEach(matchingRoutine) { exercise in
+                            Text(exercise.name)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                    Button(role: .destructive) { removeFromRoutine(exercise) } label: {
+                                        Label("Remove", systemImage: "trash")
+                                    }
+                                }
+                                .accessibilityAction(named: "Remove from routine") { removeFromRoutine(exercise) }
+                        }
+                    }
+                }
+                if results.isEmpty && matchingRoutine.isEmpty {
                     ContentUnavailableView.search(text: query)
                 }
                 ForEach(groups) { group in
@@ -30,14 +49,20 @@ struct ExerciseSearch: View {
                                         Spacer()
                                     }.frame(minHeight: 44).tapArea()
                                 }.buttonStyle(.plain)
+                                    .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                        if custom != nil {
+                                            Button {
+                                                store.hiddenExercises.insert(exercise.name.lowercased())
+                                            } label: { Label("Hide", systemImage: "eye.slash") }
+                                                .tint(Theme.red)
+                                        }
+                                    }
                             }
                         }
                     }
                 }
-                if let custom {
-                    Button { custom(); dismiss() } label: {
-                        Label("Custom exercise", systemImage: "plus").frame(minHeight: 44)
-                    }
+                if custom != nil, !store.hiddenExercises.isEmpty {
+                    Button("Restore hidden exercises") { store.hiddenExercises.removeAll() }
                 }
             }
             .navigationTitle("Exercises").navigationBarTitleDisplayMode(.inline)
@@ -45,6 +70,11 @@ struct ExerciseSearch: View {
                         prompt: "Exercise or muscle group")
             .autocorrectionDisabled()
             .toolbar {
+                if let custom {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { custom(); dismiss() } label: { Label("Add custom exercise", systemImage: "plus") }
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }
         }

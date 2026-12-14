@@ -17,9 +17,6 @@ struct SettingsView: View {
                             }.accessibilityHidden(true)
                         }.padding(.vertical, 6)
                     }
-                    Picker("Gym", selection: $store.gym) {
-                        ForEach(GymLocation.allCases) { Text($0.rawValue).tag($0) }
-                    }
                     Toggle(isOn: $store.stretchFirst) { Label("Stretch before gym and runs", systemImage: "figure.flexibility") }
                 }
                 Section("During workouts") {
@@ -43,7 +40,7 @@ struct SettingsView: View {
                     }
                     Button("Restore starter routines") { store.restoreStarterRoutines() }
                 } footer: {
-                    Text("Made by Sura · 3.8.1\nYour routines, timers and log stay on this device.")
+                    Text("Made by Sura · 3.8.2\nYour routines, timers and log stay on this device.")
                 }
             }
             .scrollContentBackground(.hidden).background(Theme.background)

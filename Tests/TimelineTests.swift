@@ -76,23 +76,23 @@ final class InstantSkipTests: XCTestCase {
 }
 
 final class GymStoreTests: XCTestCase {
-    func testWeightChangesPersistPerGym() async throws {
+    func testRegularWeightsPersistWithLegacyGymSetting() async throws {
         let suite = "gym.\(UUID().uuidString)"
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { UserDefaults.standard.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: folder) }
         try await MainActor.run {
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defaults.set("Lijnbaan", forKey: "gym.v1")
             let store = WorkoutStore(defaults: defaults, storageFolder: folder)
             let legs = try XCTUnwrap(store.routines.first)
             let extensionID = try XCTUnwrap(legs.exercises.first { $0.name == "Leg extension" }?.id)
             store.setWeight(67.5, for: extensionID, alternative: false)
-            store.gym = .lijnbaan
-            store.setWeight(57.5, for: extensionID, alternative: false)
+            store.hiddenExercises.insert("leg extension")
             let reopened = WorkoutStore(defaults: defaults, storageFolder: folder)
             let saved = try XCTUnwrap(reopened.exercise(extensionID))
             XCTAssertEqual(saved.weight, 67.5)
-            XCTAssertEqual(saved.lbWeight, 57.5)
-            XCTAssertEqual(reopened.gym, .lijnbaan)
+            XCTAssertEqual(saved.lbWeight, 55)
+            XCTAssertEqual(reopened.hiddenExercises, ["leg extension"])
         }
     }
 }

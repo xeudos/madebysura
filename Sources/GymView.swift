@@ -24,13 +24,7 @@ struct GymView: View {
                             quickAction("Ankle rehab", "figure.strengthtraining.functional", Theme.mint) { showRehab = true }
                         }
                     }.padding(.top, 12).padding(.bottom, 14)
-                    HStack {
-                        Text("Routines").font(.headline)
-                        Spacer()
-                        Picker("Gym", selection: $store.gym) {
-                            ForEach(GymLocation.allCases) { Text($0.rawValue).tag($0) }
-                        }.pickerStyle(.menu).accessibilityLabel("Gym location")
-                    }.frame(minHeight: 48)
+                    Text("Routines").font(.headline).frame(minHeight: 44)
                     ForEach(store.routines) { routine in
                         NavigationLink(value: routine.id) { card(routine) }
                             .buttonStyle(PressStyle())
@@ -58,7 +52,7 @@ struct GymView: View {
                 BoulderingSheet().presentationDetents([.medium, .large])
             }
             .fullScreenCover(isPresented: $showRehab) {
-                GymSessionScreen(title: "Ankle rehab", items: rehab, gym: store.gym, getReady: 5,
+                GymSessionScreen(title: "Ankle rehab", items: rehab, gym: .regular, getReady: 5,
                                  transition: 60, cue: store.cue, countdownSeconds: store.countdownSeconds,
                                  haptics: store.haptics, awake: store.keepAwake)
             }
@@ -174,7 +168,7 @@ struct RoutineDetailView: View {
                         }
                         .transition(.asymmetric(insertion: .move(edge: .leading).combined(with: .opacity), removal: .opacity))
                     }
-                    libraryMenu(index: index)
+                    libraryButton
                 }
                 .animation(.snappy, value: routine.exercises.map(\.id))
                 HStack {
@@ -196,6 +190,19 @@ struct RoutineDetailView: View {
         }
         .navigationTitle(routine.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showLibrary = true } label: { Label("Add exercise", systemImage: "plus") }
+                    .accessibilityIdentifier("gym.addExercise")
+            }
+        }
+        .sheet(isPresented: $showLibrary, onDismiss: addCustomIfRequested) {
+            ExerciseSearch(inRoutine: routine.exercises,
+                           removeFromRoutine: { removeExercise($0.id) },
+                           custom: { addCustom = true }) { template in
+                if let new = store.addFromLibrary(template, to: routineID) { selected.insert(new.id) }
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             BigButton(title: plan.isEmpty ? "Pick an exercise" : "Start · \(plan.count) exercises", icon: "play.fill") {
                 showSession = true
@@ -211,7 +218,7 @@ struct RoutineDetailView: View {
             ExerciseEditSheet(routineID: routineID, exerciseID: target.id, isRehab: target.isRehab)
         }
         .fullScreenCover(isPresented: $showSession) {
-            GymSessionScreen(title: routine.name, items: plan, gym: store.gym, getReady: store.gymGetReady,
+            GymSessionScreen(title: routine.name, items: plan, gym: .regular, getReady: store.gymGetReady,
                              transition: routine.transition, cue: store.cue, countdownSeconds: store.countdownSeconds,
                              haptics: store.haptics, awake: store.keepAwake, stretchFirst: store.stretchFirst)
         }
@@ -220,8 +227,6 @@ struct RoutineDetailView: View {
     private func planCard(_ routine: Routine, index: Int) -> some View {
         VStack(spacing: 8) {
             HStack {
-                Text(store.gym.rawValue)
-                Spacer()
                 Text("≈ \(minutesText(GymPlan.estimate(plan, getReady: store.gymGetReady, transition: routine.transition)))")
                     .monospacedDigit().contentTransition(.numericText())
             }.font(.subheadline).foregroundStyle(.secondary)
@@ -287,15 +292,13 @@ struct RoutineDetailView: View {
         .contextMenu {
             Button { editing = EditTarget(id: exercise.id, isRehab: isRehab) } label: { Label("Edit", systemImage: "pencil") }
             Button(role: .destructive) {
-                guard let index else { return }
-                store.routines[index].exercises.removeAll { $0.id == exercise.id }
-                store.routines[index].rehab.removeAll { $0.id == exercise.id }
+                removeExercise(exercise.id)
             } label: { Label("Delete", systemImage: "trash") }
         }
     }
 
     private func weightLabel(_ exercise: Exercise) -> String {
-        let weight = exercise.weight(at: store.gym)
+        let weight = exercise.weight(at: .regular)
         if weight == 0 && [.total, .perHand].contains(exercise.kind) { return "Set kg" }
         return exercise.kind.format(weight)
     }
@@ -309,28 +312,34 @@ struct RoutineDetailView: View {
         if wasOn { selected.insert(new.id) }
     }
 
-    private func libraryMenu(index: Int) -> some View {
+    private var libraryButton: some View {
         Button { showLibrary = true } label: {
             Label("Add exercise", systemImage: "plus")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).tapArea()
         }.buttonStyle(PressStyle())
-        .sheet(isPresented: $showLibrary, onDismiss: {
-            guard addCustom else { return }
-            addCustom = false
-            let new = Exercise(name: "New exercise", weight: 20)
-            store.routines[index].exercises.append(new)
-            selected.insert(new.id)
-            editing = EditTarget(id: new.id, isRehab: false)
-        }) {
-            ExerciseSearch(custom: { addCustom = true }) { template in
-                if let new = store.addFromLibrary(template, to: routineID) { selected.insert(new.id) }
-            }
-        }
+    }
+
+    private func addCustomIfRequested() {
+        guard addCustom else { return }
+        addCustom = false
+        guard let index else { return }
+        let new = Exercise(name: "New exercise", weight: 20)
+        store.routines[index].exercises.append(new)
+        selected.insert(new.id)
+        editing = EditTarget(id: new.id, isRehab: false)
+    }
+
+    private func removeExercise(_ id: UUID) {
+        guard let index else { return }
+        store.routines[index].exercises.removeAll { $0.id == id }
+        store.routines[index].rehab.removeAll { $0.id == id }
+        selected.remove(id)
+        selectedRehab.remove(id)
     }
 
     private func adjust(_ exercise: Exercise, by delta: Double) {
-        store.setWeight(max(0, exercise.weight(at: store.gym) + delta), for: exercise.id, alternative: false)
+        store.setWeight(max(0, exercise.weight(at: .regular) + delta), for: exercise.id, alternative: false)
     }
 
     private func addButton(title: String, action: @escaping () -> Void) -> some View {
@@ -383,14 +392,6 @@ struct ExerciseEditSheet: View {
                     ForEach(WeightKind.allCases) { Text($0.title).tag($0) }
                 }
                 weightField("Weight", value: exercise.weight)
-                Toggle("Different weight at Lijnbaan", isOn: Binding(
-                    get: { exercise.wrappedValue.lbWeight != nil },
-                    set: { exercise.wrappedValue.lbWeight = $0 ? exercise.wrappedValue.weight : nil }))
-                if exercise.wrappedValue.lbWeight != nil {
-                    weightField("Lijnbaan weight", value: Binding(
-                        get: { exercise.wrappedValue.lbWeight ?? 0 },
-                        set: { exercise.wrappedValue.lbWeight = $0 }))
-                }
                 Picker("Step", selection: exercise.increment) {
                     ForEach([0.5, 1, 1.25, 2, 2.5, 5], id: \.self) { Text("\(formatKg($0)) kg").tag($0) }
                 }

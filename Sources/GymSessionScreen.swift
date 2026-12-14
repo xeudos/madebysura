@@ -129,7 +129,6 @@ struct GymSessionScreen: View {
     private var header: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                SmallLabel(title: "Gym · \(session.gym.rawValue)")
                 Text(session.title).font(.headline).lineLimit(1)
             }
             Spacer()

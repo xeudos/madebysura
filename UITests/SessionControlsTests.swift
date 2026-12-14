@@ -152,3 +152,25 @@ final class AppearanceTests: XCTestCase {
         }
     }
 }
+
+final class ExerciseMenuTests: XCTestCase {
+    func testTopAddButtonAndSwipeToRemoveFromRoutine() {
+        let app = XCUIApplication()
+        app.launch()
+        let legs = app.staticTexts["A · Legs"]
+        XCTAssertTrue(legs.waitForExistence(timeout: 12))
+        legs.tap()
+
+        let add = app.buttons["gym.addExercise"]
+        XCTAssertTrue(add.waitForExistence(timeout: 8))
+        add.tap()
+
+        let exercise = app.staticTexts["Leg extension"].firstMatch
+        XCTAssertTrue(exercise.waitForExistence(timeout: 8))
+        exercise.swipeRight()
+        let remove = app.buttons["Remove"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        remove.tap()
+        XCTAssertTrue(app.buttons["Leg extension"].waitForExistence(timeout: 8))
+    }
+}
