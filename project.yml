@@ -9,8 +9,8 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGNING_ALLOWED: NO
-    MARKETING_VERSION: "3.8.5"
-    CURRENT_PROJECT_VERSION: "27"
+    MARKETING_VERSION: "3.9.0"
+    CURRENT_PROJECT_VERSION: "28"
 targets:
   Interval:
     type: application
@@ -19,12 +19,22 @@ targets:
       - path: Sources
       - path: Resources/Assets.xcassets
       - path: Resources/PrivacyInfo.xcprivacy
+    preBuildScripts:
+      - name: Generate isometric exercise frames
+        inputFiles:
+          - "$(SRCROOT)/scripts/poses.py"
+          - "$(SRCROOT)/Sources/ExerciseTechnique.swift"
+        outputFiles:
+          - "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Poses.json"
+        script: |
+          set -eu
+          python3 "$SCRIPT_INPUT_FILE_0" "$SCRIPT_INPUT_FILE_1" "$SCRIPT_OUTPUT_FILE_0"
     info:
       path: Resources/Info.plist
       properties:
         CFBundleDisplayName: Interval
-        CFBundleShortVersionString: "3.8.5"
-        CFBundleVersion: "27"
+        CFBundleShortVersionString: "3.9.0"
+        CFBundleVersion: "28"
         UILaunchScreen: {}
         CFBundleURLTypes:
           - CFBundleURLSchemes: [interval]

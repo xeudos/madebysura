@@ -4,6 +4,7 @@ struct ExerciseTechniqueView: View {
     let exercise: Exercise
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var angle = 0
     @State private var playing = true
     @State private var elapsed = 0.0
     @State private var started = Date()
@@ -20,8 +21,12 @@ struct ExerciseTechniqueView: View {
                                 let time = elapsed + (running ? max(0, context.date.timeIntervalSince(started)) : 0)
                                 let progress = (1 - cos(time * .pi / 1.8)) / 2
                                 let alternate = Int(time / 3.6) % 2 == 1
-                                let pose = TechniquePose(technique.motion, progress: progress, alternate: alternate)
-                                diagram(pose)
+                                let pose = TechniquePose(technique.motion, progress: progress, alternate: alternate, angle: angle)
+                                if pose.lines.isEmpty {
+                                    Text("Animation unavailable").foregroundStyle(.secondary)
+                                } else {
+                                    diagram(pose)
+                                }
                                 HStack(spacing: 14) {
                                     if !reduceMotion {
                                         Button {
@@ -37,9 +42,18 @@ struct ExerciseTechniqueView: View {
                                     }
                                     Slider(value: Binding(get: { progress }, set: { value in
                                         playing = false
-                                        elapsed = acos(1 - 2*value) * 1.8 / .pi
+                                        elapsed = (alternate && technique.motion == .deadBug ? 3.6 : 0) + acos(1 - 2*value) * 1.8 / .pi
                                     }), in: 0...1)
                                     .accessibilityLabel("Exercise position")
+                                    Button {
+                                        angle = (angle+1) % 4
+                                    } label: {
+                                        Image(systemName: "rotate.3d")
+                                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                                    }
+                                    .accessibilityLabel("Rotate view")
+                                    .accessibilityValue("View \(angle+1) of 4")
+                                    .sensoryFeedback(.selection, trigger: angle)
                                 }.tint(Theme.accent)
                             }
                         }.padding(16).glass(radius: 22)
@@ -60,42 +74,38 @@ struct ExerciseTechniqueView: View {
 
     private func diagram(_ pose: TechniquePose) -> some View {
         Canvas { context, size in
-            let scale = min(size.width / 240, size.height / 224)
-            context.translateBy(x: size.width / 2 - 120 * scale, y: size.height / 2 - 90 * scale)
+            let box = pose.bounds
+            let scale = min(size.width / box.width, size.height / box.height)
+            context.translateBy(x: size.width/2-box.midX*scale, y: size.height/2-box.midY*scale)
             context.scaleBy(x: scale, y: scale)
-            func point(_ joint: Joint) -> CGPoint { CGPoint(x: joint.x, y: joint.y) }
-            var ground = Path()
-            ground.move(to: CGPoint(x: 24, y: 186))
-            ground.addLine(to: CGPoint(x: 216, y: 186))
-            context.stroke(ground, with: .color(.secondary.opacity(0.3)), lineWidth: 1)
-            let center = point(pose.head)
-            let head = Path(ellipseIn: CGRect(x: center.x - 11, y: center.y - 12, width: 22, height: 24))
-            let press = pose.lines.contains { $0.style == .grip }
-            var headDrawn = false
-            for segment in pose.lines {
-                if press && !headDrawn && segment.style == .active {
-                    context.fill(head, with: .color(.primary))
-                    headDrawn = true
-                }
+            let colors: [Color] = [
+                Theme.cream.opacity(0.90), Theme.accent, .secondary, Theme.blue,
+                Theme.blue, .secondary, Theme.cream, .secondary
+            ]
+            for bone in pose.lines {
+                let start = CGPoint(x: bone.a.x, y: bone.a.y)
+                let end = CGPoint(x: bone.b.x, y: bone.b.y)
+                let color = colors[bone.material]
+                let width = bone.width
                 var path = Path()
-                path.move(to: point(segment.start))
-                path.addLine(to: point(segment.end))
-                let color: Color
-                switch segment.style {
-                case .equipment: color = .secondary.opacity(0.55)
-                case .far: color = .secondary
-                case .body: color = .primary
-                case .active: color = Theme.accent
-                case .steel: color = Theme.blue
-                case .plate: color = .primary
-                case .grip: color = Theme.accent
+                path.move(to: start)
+                path.addLine(to: end)
+                if start == end {
+                    let rect = CGRect(x: start.x-width/2, y: start.y-width/2, width: width, height: width)
+                    context.fill(Path(ellipseIn: rect),with: .color(color))
+                    if bone.material == 6 { continue }
                 }
-                context.stroke(path, with: .color(color),
-                               style: StrokeStyle(lineWidth: segment.width, lineCap: .round))
+                let style = StrokeStyle(lineWidth: width, lineCap: .round)
+                context.stroke(path, with: .color(color), style: style)
+                if width >= 8 {
+                    var highlight = context
+                    highlight.translateBy(x: -width*0.08, y: -width*0.12)
+                    highlight.stroke(path, with: .color(.white.opacity(0.09)),
+                                     style: StrokeStyle(lineWidth: width*0.65, lineCap: .round))
+                }
             }
-            if !headDrawn { context.fill(head, with: .color(.primary)) }
         }
-        .frame(height: 252)
+        .frame(height: 285)
         .accessibilityHidden(true)
     }
 }

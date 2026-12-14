@@ -1,7 +1,8 @@
 import Foundation
 
 struct ExerciseTechnique {
-    enum Motion: CaseIterable {
+    enum Motion: String, CaseIterable {
+        case hack, smith, cableFly, neutral, arnold, lowRow, singleRow, highRow, singlePush
         case legPress, kneeExtension, proneCurl, seatedCurl, squat, singleSquat, hinge
         case spread, squeeze, bridge, thrust, kickback, bench, incline
         case inclineDumbbells, cableCurl, awayCurl, cableRaise, cableHinge, machinePress, delts, tBar
@@ -28,7 +29,9 @@ struct ExerciseTechnique {
         add(["Leg extension"], .kneeExtension, "Keep your thighs on the seat. Straighten your knees to lift the pad, then lower slowly.")
         add(["Prone leg curl"], .proneCurl, "Keep your hips against the bench. Curl your heels toward your glutes.")
         add(["Seated leg curl"], .seatedCurl, "Keep your thighs under the pad. Curl your heels down and back under the seat.")
-        add(["Hack squat machine", "Smith machine squat", "Goblet squat"], .squat, "Bend at the hips and knees, keeping your feet planted. Stand back up through the whole foot.")
+        add(["Goblet squat"], .squat, "Bend at the hips and knees, keeping your feet planted. Stand back up through the whole foot.")
+        add(["Smith machine squat"], .smith, "Bend at the hips and knees, keeping your feet planted. Stand back up through the whole foot.")
+        add(["Hack squat machine"], .hack, "Bend at the hips and knees, keeping your feet planted. Stand back up through the whole foot.")
         add(["Single-leg squat"], .singleSquat, "Lower on your standing leg with your knee tracking over your toes. Use support if needed.")
         add(["Romanian deadlift (dumbbells)"], .hinge, "Keep a soft bend in your knees and send your hips back. Stand tall by bringing your hips forward.")
         add(["Cable pull-through"], .cableHinge, "Keep a soft bend in your knees and send your hips back. Stand tall by bringing your hips forward.")
@@ -41,11 +44,13 @@ struct ExerciseTechnique {
         add(["Incline barbell bench press", "Incline bench press"], .incline, "Lower the weight toward your chest with wrists over elbows. Press up while keeping your upper back supported.")
         add(["Incline dumbbell press"], .inclineDumbbells, "Lower the weight toward your chest with wrists over elbows. Press up while keeping your upper back supported.")
         add(["Chest press machine"], .chest, "Set the handles near chest height. Press forward while keeping your back against the pad.")
-        add(["Pec fly machine", "Cable fly"], .fly, "Keep a soft bend in your elbows. Bring your arms together in an arc in front of your chest.")
+        add(["Pec fly machine"], .fly, "Keep a soft bend in your elbows. Bring your arms together in an arc in front of your chest.")
+        add(["Cable fly"], .cableFly, "Keep a soft bend in your elbows. Bring your arms together in an arc in front of your chest.")
         add(["Push-up"], .pushUp, "Keep your body in a straight line. Bend your elbows to lower your chest, then press the floor away.")
-        add(["Seated dumbbell press", "Neutral-grip seated press"], .overhead, "Start at shoulder height and press overhead. Keep your ribs down as you lower.")
+        add(["Seated dumbbell press"], .overhead, "Start at shoulder height and press overhead. Keep your ribs down as you lower.")
+        add(["Neutral-grip seated press"], .neutral, "Start at shoulder height and press overhead. Keep your ribs down as you lower.")
         add(["Machine shoulder press"], .machinePress, "Start at shoulder height and press overhead. Keep your ribs down as you lower.")
-        add(["Arnold press"], .overhead, "Start with palms facing you. Rotate them forward as you press overhead, then reverse the motion.")
+        add(["Arnold press"], .arnold, "Start with palms facing you. Rotate them forward as you press overhead, then reverse the motion.")
         add(["Lateral raise"], .lateral, "Lead with your elbows as you raise your arms out to the sides. Lower without swinging.")
         add(["Delts machine"], .delts, "Lead with your elbows as you raise your arms out to the sides. Lower without swinging.")
         add(["Cable lateral raise"], .cableRaise, "Lead with your elbows as you raise your arms out to the sides. Lower without swinging.")
@@ -53,7 +58,10 @@ struct ExerciseTechnique {
         add(["Face pull"], .facePull, "Pull the rope toward eye level. Let your hands separate on either side of your face.")
         add(["Lat pulldown"], .pulldown, "Pull the bar toward your upper chest and drive your elbows down. Let your arms extend slowly.")
         add(["Assisted pull-up"], .pullUp, "Pull your elbows toward your sides to lift yourself. Lower slowly until your arms extend.")
-        add(["Low row machine", "Seated cable row", "Single-arm cable row", "Upper back machine"], .row, "Pull the handle toward your torso by driving your elbows back. Keep your chest still.")
+        add(["Seated cable row"], .row, "Pull the handle toward your torso by driving your elbows back. Keep your chest still.")
+        add(["Upper back machine"], .highRow, "Pull the handle toward your torso by driving your elbows back. Keep your chest still.")
+        add(["Single-arm cable row"], .singleRow, "Pull the handle toward your torso by driving your elbows back. Keep your chest still.")
+        add(["Low row machine"], .lowRow, "Pull the handle toward your torso by driving your elbows back. Keep your chest still.")
         add(["Incline dumbbell row"], .inclinedRow, "Keep your chest supported. Pull your elbows back and lower the weight until your arms extend.")
         add(["Chest-supported T-bar row"], .tBar, "Keep your chest supported. Pull your elbows back and lower the weight until your arms extend.")
         add(["Dumbbell shrug"], .shrug, "Lift your shoulders straight toward your ears, then lower. Keep your elbows straight.")
@@ -64,7 +72,8 @@ struct ExerciseTechnique {
         add(["Incline dumbbell curl"], .inclineCurl, "Keep your upper arm still while bending your elbow. Lower the weight slowly.")
         add(["Preacher curl machine"], .preacher, "Keep your upper arm still while bending your elbow. Lower the weight slowly.")
         add(["Concentration curl"], .sittingCurl, "Keep your upper arm still while bending your elbow. Lower the weight slowly.")
-        add(["Rope pushdown", "Single-arm cable pushdown"], .pushdown, "Keep your elbows at your sides. Straighten your arms to press the handle down.")
+        add(["Rope pushdown"], .pushdown, "Keep your elbows at your sides. Straighten your arms to press the handle down.")
+        add(["Single-arm cable pushdown"], .singlePush, "Keep your elbows at your sides. Straighten your arms to press the handle down.")
         add(["Overhead triceps extension"], .triceps, "Keep your upper arms still. Bend and straighten at the elbows to move the weight.")
         add(["EZ-bar skull crusher"], .skull, "Keep your upper arms still. Bend and straighten at the elbows to move the weight.")
         add(["Arm extension machine"], .armExtension, "Keep your upper arms on the pad and extend through your elbows. Return slowly.")

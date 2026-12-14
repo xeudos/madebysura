@@ -2,44 +2,58 @@ import XCTest
 @testable import Interval
 
 final class TechniquePoseTests: XCTestCase {
-    func testEveryMovementChangesAndFits() {
+    func testEveryMovementChangesAndFitsAllViews() {
         for motion in ExerciseTechnique.Motion.allCases {
-            let start = TechniquePose(motion, progress: 0)
-            let end = TechniquePose(motion, progress: 1)
-            XCTAssertTrue(zip(start.lines, end.lines).contains { a, b in
-                a.end.x != b.end.x || a.end.y != b.end.y
+            guard let clip = TechniquePose.clips[motion.rawValue] else {
+                XCTFail("No frames for \(motion)")
+                continue
+            }
+            XCTAssertEqual(clip.frames.count,17)
+            XCTAssertTrue(zip(clip.frames[0],clip.frames[16]).contains { a,b in
+                a.a != b.a || a.b != b.b
             }, "\(motion)")
-            for step in 0...20 {
-                let pose = TechniquePose(motion, progress: Double(step)/20)
-                for joint in pose.lines.flatMap({ [$0.start, $0.end] }) + [pose.head] {
-                    XCTAssertTrue((0...240).contains(joint.x) && (-20...200).contains(joint.y), "\(motion) \(joint)")
+            for angle in 0..<4 {
+                for step in 0...8 {
+                    let pose = TechniquePose(motion,progress: Double(step)/8,angle: angle)
+                    XCTAssertFalse(pose.lines.isEmpty)
+                    XCTAssertTrue(pose.lines.allSatisfy { bone in
+                        pose.bounds.contains(CGPoint(x: bone.a.x, y: bone.a.y)) &&
+                        pose.bounds.contains(CGPoint(x: bone.b.x, y: bone.b.y))
+                    }, "\(motion)")
+                }
+            }
+        }
+        XCTAssertNotNil(TechniquePose.clips["deadBugOther"])
+    }
+
+    func testBarStaysOverChestAndGripRemainsFixed() throws {
+        for motion in [ExerciseTechnique.Motion.bench, .incline] {
+            let clip = try XCTUnwrap(TechniquePose.clips[motion.rawValue])
+            var height = 0.0
+            for frame in clip.frames {
+                let bar = try XCTUnwrap(frame.first { $0.width == 4 && $0.material == 3 })
+                let shoulder = try XCTUnwrap(frame.first { $0.width == 16 && $0.material == 0 })
+                XCTAssertEqual(bar.a.z,bar.b.z)
+                XCTAssertGreaterThan(bar.a.z,height)
+                height = bar.a.z
+                XCTAssertTrue((-0.01...17.01).contains(bar.a.x-shoulder.a.x))
+                let hands = frame.filter { $0.width == 10 && $0.material == 6 }
+                XCTAssertEqual(hands.count,2)
+                for hand in hands {
+                    XCTAssertEqual(abs(hand.a.y),18)
+                    XCTAssertEqual(hand.a.x,bar.a.x)
+                    XCTAssertEqual(hand.a.z,bar.a.z)
                 }
             }
         }
     }
-}
 
-extension TechniquePoseTests {
-    func testBarStaysOverChestAndGripRemainsFixed() {
-        for motion in [ExerciseTechnique.Motion.bench, .incline] {
-            var previous = BenchPress(motion, progress: 0)
-            for i in 1...40 {
-                let frame = BenchPress(motion, progress: Double(i)/40)
-                XCTAssertEqual(frame.halfGrip, BenchPress.halfShoulders)
-                XCTAssertLessThan(frame.reach, previous.reach)
-                XCTAssertLessThan(frame.reach, 18)
-                XCTAssertGreaterThan(frame.height, previous.height)
-                XCTAssertEqual(frame.segments.filter { $0.style == .grip }.count, 2)
-                XCTAssertEqual(frame.segments.filter { $0.style == .steel }.count, 1)
-                previous = frame
+    func testIsometricAxes() {
+        for angle in 0..<4 {
+            for axis: SIMD3<Double> in [[1,0,0],[0,1,0],[0,0,1]] {
+                let p = TechniquePose.project(axis,angle)
+                XCTAssertEqual(hypot(p.x,p.y),1,accuracy: 0.00001)
             }
-            XCTAssertEqual(previous.reach, 0)
         }
-    }
-
-    func testDumbbellsAreIndependent() {
-        let pose = TechniquePose(.inclineDumbbells, progress: 0.5)
-        XCTAssertEqual(pose.lines.filter { $0.style == .steel }.count, 2)
-        XCTAssertEqual(pose.lines.filter { $0.style == .plate }.count, 4)
     }
 }
