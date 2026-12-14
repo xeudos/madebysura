@@ -163,7 +163,7 @@ struct RoutineDetailView: View {
     private func content(_ routine: Routine, index: Int) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                planCard
+                planCard(routine)
                 HStack {
                     SmallLabel(title: "Exercises")
                     Spacer()
@@ -240,7 +240,7 @@ struct RoutineDetailView: View {
         }
     }
 
-    private var planCard: some View {
+    private func planCard(_ routine: Routine) -> some View {
         VStack(spacing: 8) {
             HStack {
                 Text("≈ \(minutesText(GymPlan.estimate(plan, getReady: store.gymGetReady)))")
