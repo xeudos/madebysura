@@ -168,9 +168,15 @@ final class ExerciseMenuTests: XCTestCase {
         let exercise = app.staticTexts["Leg extension"].firstMatch
         XCTAssertTrue(exercise.waitForExistence(timeout: 8))
         exercise.swipeRight()
-        let remove = app.buttons["Remove"]
+        let remove = app.buttons["exercise.remove.Leg extension"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         remove.tap()
-        XCTAssertTrue(app.buttons["Leg extension"].waitForExistence(timeout: 8))
+        let libraryExercise = app.buttons["Leg extension"].firstMatch
+        XCTAssertTrue(libraryExercise.waitForExistence(timeout: 8))
+        libraryExercise.press(forDuration: 0.8)
+        let technique = app.buttons["Technique"].firstMatch
+        XCTAssertTrue(technique.waitForExistence(timeout: 8))
+        technique.tap()
+        XCTAssertTrue(app.navigationBars["Technique"].waitForExistence(timeout: 8))
     }
 }

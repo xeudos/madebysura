@@ -53,7 +53,7 @@ struct GymView: View {
             }
             .fullScreenCover(isPresented: $showRehab) {
                 GymSessionScreen(title: "Ankle rehab", items: rehab, gym: .regular, getReady: 5,
-                                 transition: 60, cue: store.cue, countdownSeconds: store.countdownSeconds,
+                                 cue: store.cue, countdownSeconds: store.countdownSeconds,
                                  haptics: store.haptics, awake: store.keepAwake)
             }
             .navigationDestination(for: UUID.self) { id in RoutineDetailView(routineID: id) }
@@ -77,7 +77,7 @@ struct GymView: View {
 
     private func card(_ routine: Routine) -> some View {
         let items = routine.exercises.map { PlannedExercise(exercise: $0) }
-        let estimate = GymPlan.estimate(items, getReady: store.gymGetReady, transition: routine.transition)
+        let estimate = GymPlan.estimate(items, getReady: store.gymGetReady)
         return HStack(spacing: 12) {
             ActivityMark(icon: routine.symbol, tint: Theme.lime)
             VStack(alignment: .leading, spacing: 5) {
@@ -108,10 +108,21 @@ struct RoutineDetailView: View {
     @State private var didLoad = false
     @State private var showLibrary = false
     @State private var addCustom = false
-    @State private var editing: EditTarget?
+    @State private var exerciseSheet: ExerciseSheet?
     @State private var showSession = false
     /// Last time a row was slid sideways; taps right after a slide are ignored.
     @State private var lastSlide = Date.distantPast
+
+    private enum ExerciseSheet: Identifiable {
+        case edit(EditTarget)
+        case technique(Exercise)
+        var id: UUID {
+            switch self {
+            case .edit(let target): return target.id
+            case .technique(let exercise): return exercise.id
+            }
+        }
+    }
 
     private struct EditTarget: Identifiable {
         let id: UUID
@@ -152,7 +163,7 @@ struct RoutineDetailView: View {
     private func content(_ routine: Routine, index: Int) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                planCard(routine, index: index)
+                planCard
                 HStack {
                     SmallLabel(title: "Exercises")
                     Spacer()
@@ -214,20 +225,25 @@ struct RoutineDetailView: View {
             .background(.regularMaterial)
             .contentShape(Rectangle())
         }
-        .sheet(item: $editing) { target in
-            ExerciseEditSheet(routineID: routineID, exerciseID: target.id, isRehab: target.isRehab)
+        .sheet(item: $exerciseSheet) { sheet in
+            switch sheet {
+            case .edit(let target):
+                ExerciseEditSheet(routineID: routineID, exerciseID: target.id, isRehab: target.isRehab)
+            case .technique(let exercise):
+                ExerciseTechniqueView(exercise: exercise).presentationDetents([.medium, .large])
+            }
         }
         .fullScreenCover(isPresented: $showSession) {
             GymSessionScreen(title: routine.name, items: plan, gym: .regular, getReady: store.gymGetReady,
-                             transition: routine.transition, cue: store.cue, countdownSeconds: store.countdownSeconds,
+                             cue: store.cue, countdownSeconds: store.countdownSeconds,
                              haptics: store.haptics, awake: store.keepAwake, stretchFirst: store.stretchFirst)
         }
     }
 
-    private func planCard(_ routine: Routine, index: Int) -> some View {
+    private var planCard: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("≈ \(minutesText(GymPlan.estimate(plan, getReady: store.gymGetReady, transition: routine.transition)))")
+                Text("≈ \(minutesText(GymPlan.estimate(plan, getReady: store.gymGetReady)))")
                     .monospacedDigit().contentTransition(.numericText())
             }.font(.subheadline).foregroundStyle(.secondary)
             if !routine.exercises.isEmpty {
@@ -235,9 +251,6 @@ struct RoutineDetailView: View {
                         onIncrement: { count.wrappedValue = min(routine.exercises.count, count.wrappedValue + 1) },
                         onDecrement: { count.wrappedValue = max(1, count.wrappedValue - 1) })
             }
-            Stepper("Between exercises · \(clockText(routine.transition))",
-                    onIncrement: { store.routines[index].transition = min(600, routine.transition + 15) },
-                    onDecrement: { store.routines[index].transition = max(30, routine.transition - 15) })
             Toggle("Stretch first · 10 min", isOn: $store.stretchFirst)
         }.padding(16).glass(radius: 22)
     }
@@ -265,7 +278,7 @@ struct RoutineDetailView: View {
 
             Button {
                 guard Date().timeIntervalSince(lastSlide) > 0.6 else { return }
-                editing = EditTarget(id: exercise.id, isRehab: isRehab)
+                exerciseSheet = .edit(EditTarget(id: exercise.id, isRehab: isRehab))
             } label: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(exercise.name).font(.subheadline.weight(.medium)).foregroundStyle(.primary)
@@ -290,7 +303,8 @@ struct RoutineDetailView: View {
         .sensoryFeedback(.selection, trigger: on) { _, _ in store.haptics }
         .opacity(on ? 1 : 0.75)
         .contextMenu {
-            Button { editing = EditTarget(id: exercise.id, isRehab: isRehab) } label: { Label("Edit", systemImage: "pencil") }
+            Button { exerciseSheet = .technique(exercise) } label: { Label("Technique", systemImage: "play.rectangle") }
+            Button { exerciseSheet = .edit(EditTarget(id: exercise.id, isRehab: isRehab)) } label: { Label("Edit", systemImage: "pencil") }
             Button(role: .destructive) {
                 removeExercise(exercise.id)
             } label: { Label("Delete", systemImage: "trash") }
@@ -306,7 +320,7 @@ struct RoutineDetailView: View {
     private func shuffle(_ exercise: Exercise) {
         let wasOn = selected.contains(exercise.id)
         lastSlide = Date()
-        editing = nil
+        exerciseSheet = nil
         guard let new = store.shuffle(exercise.id, in: routineID) else { return }
         selected.remove(exercise.id)
         if wasOn { selected.insert(new.id) }
@@ -327,7 +341,7 @@ struct RoutineDetailView: View {
         let new = Exercise(name: "New exercise", weight: 20)
         store.routines[index].exercises.append(new)
         selected.insert(new.id)
-        editing = EditTarget(id: new.id, isRehab: false)
+        exerciseSheet = .edit(EditTarget(id: new.id, isRehab: false))
     }
 
     private func removeExercise(_ id: UUID) {

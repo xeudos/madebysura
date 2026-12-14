@@ -30,7 +30,7 @@ struct SettingsView: View {
                     Toggle(isOn: $store.haptics) { Label("Haptics", systemImage: "waveform") }
                     Toggle(isOn: $store.keepAwake) { Label("Keep screen awake", systemImage: "sun.max") }
                     DisclosureGroup("How cues work") {
-                        Text("Each set starts with 5 seconds to get ready. The countdown warning applies to warm-up and cool-down. Work and rest end quietly.")
+                        Text("Get ready plays for 5 seconds before the next set of the same exercise. The countdown warning applies to warm-up and cool-down. Work and rest end quietly.")
                         Text(store.cue == .off ? "Keep the app open to see your cues." : "Audio mixes with your music and plays while locked. Calls pause the timer.")
                     }.font(.subheadline)
                 }
@@ -40,7 +40,7 @@ struct SettingsView: View {
                     }
                     Button("Restore starter routines") { store.restoreStarterRoutines() }
                 } footer: {
-                    Text("Made by Sura · 3.8.2\nYour routines, timers and log stay on this device.")
+                    Text("Made by Sura · 3.8.3\nYour routines, timers and log stay on this device.")
                 }
             }
             .scrollContentBackground(.hidden).background(Theme.background)

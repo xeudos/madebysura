@@ -156,15 +156,14 @@ enum GymPlan {
     /// Rough time per set (reps at ~3 s plus setting up).
     static func setSeconds(reps: Int) -> Int { reps * 3 + 15 }
 
-    /// Estimated length of a session, including get ready, every rest and the switch between exercises.
-    static func estimate(_ items: [PlannedExercise], getReady: Int, transition: Int) -> Int {
+    /// Estimated length of a session, including rest and get ready between sets of the same exercise.
+    static func estimate(_ items: [PlannedExercise], getReady: Int) -> Int {
         guard !items.isEmpty else { return 0 }
         var total = 0
-        for (index, item) in items.enumerated() {
+        for item in items {
             let sets = max(1, item.exercise.sets)
-            total += sets * (getReady + setSeconds(reps: item.exercise.reps))
-            total += (sets - 1) * item.exercise.rest
-            if index < items.count - 1 { total += transition }
+            total += sets * setSeconds(reps: item.exercise.reps)
+            total += (sets - 1) * (item.exercise.rest + getReady)
         }
         return total
     }

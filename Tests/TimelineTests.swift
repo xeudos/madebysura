@@ -102,15 +102,12 @@ final class GymSessionTests: XCTestCase {
         let items = [PlannedExercise(exercise: Exercise(name: "Leg press", weight: 100, sets: 2, reps: 10, rest: 60)),
                      PlannedExercise(exercise: Exercise(name: "Glute bridge", weight: 10, kind: .added, sets: 1, reps: 10, rest: 60))]
         await MainActor.run {
-            let session = GymSession(title: "A", items: items, gym: .regular, getReady: 10, transition: 120,
+            let session = GymSession(title: "A", items: items, gym: .regular, getReady: 10,
                                      cue: .off, countdownSeconds: 3, haptics: false, awake: false)
             session.start()
             XCTAssertEqual(session.step, .chooseNext(after: -1), "Pick the first exercise yourself")
             XCTAssertEqual(session.remainingChoices, [0, 1])
             session.chooseNext(0)
-            XCTAssertEqual(session.step, .getReady(item: 0, set: 1))
-            XCTAssertEqual(session.switchOptions(for: 0), [1])
-            session.skip()
             XCTAssertEqual(session.step, .lift(item: 0, set: 1))
             session.pause()
             session.finishSet()
@@ -125,15 +122,9 @@ final class GymSessionTests: XCTestCase {
             XCTAssertEqual(session.step, .getReady(item: 0, set: 2))
             session.skip()
             session.finishSet()
-            XCTAssertEqual(session.step, .rest(item: 0, set: 2))
-            XCTAssertEqual(session.stepDuration, 120, "Switching exercise uses the longer rest")
-            session.pause()
-            XCTAssertFalse(session.running)
-            session.resume()
-            session.skip()
             XCTAssertEqual(session.step, .chooseNext(after: 0))
+            XCTAssertFalse(session.running)
             session.chooseNext(1)
-            session.skip()
             XCTAssertEqual(session.step, .lift(item: 1, set: 1))
             session.finishSet()
             XCTAssertEqual(session.step, .done)
@@ -223,33 +214,11 @@ final class UntimedExerciseTests: XCTestCase {
     }
 }
 
-final class SwitchExerciseTests: XCTestCase {
-    func testDoAnotherExerciseFirst() async {
-        let items = ["Bench", "Incline", "Delts"].map { PlannedExercise(exercise: Exercise(name: $0, weight: 20, sets: 1, reps: 8, rest: 60)) }
-        await MainActor.run {
-            let session = GymSession(title: "B", items: items, gym: .regular, getReady: 5, transition: 120,
-                                     cue: .off, countdownSeconds: 3, haptics: false, awake: false)
-            session.start()
-            session.chooseNext(0)
-            session.skip()
-            XCTAssertEqual(session.step, .lift(item: 0, set: 1))
-            XCTAssertEqual(session.switchOptions(for: 0), [1, 2])
-            session.switchTo(2, from: 0)
-            XCTAssertEqual(session.step, .getReady(item: 0, set: 1))
-            XCTAssertEqual(session.items.map { $0.exercise.name }, ["Delts", "Bench", "Incline"])
-            session.skip()
-            session.finishSet()
-            XCTAssertTrue(session.switchOptions(for: 0).isEmpty, "No switching once a set is done")
-            session.end()
-        }
-    }
-}
-
 final class ChangeExerciseTests: XCTestCase {
     func testReplaceBeforeStartAndRenameOnSummary() async {
         let items = ["Bench", "Incline"].map { PlannedExercise(exercise: Exercise(name: $0, weight: 20, sets: 1, reps: 8, rest: 60, group: .chest)) }
         await MainActor.run {
-            let session = GymSession(title: "B", items: items, gym: .regular, getReady: 5, transition: 120,
+            let session = GymSession(title: "B", items: items, gym: .regular, getReady: 5,
                                      cue: .off, countdownSeconds: 3, haptics: false, awake: false)
             session.start()
             session.replaceExercise(at: 1, with: Exercise(name: "Cable fly", weight: 10, sets: 1, reps: 12, group: .chest))
@@ -257,13 +226,10 @@ final class ChangeExerciseTests: XCTestCase {
             XCTAssertEqual(session.logs[1].name, "Cable fly")
             XCTAssertTrue(session.namesInSession.contains("cable fly"))
             session.chooseNext(0)
-            session.skip()
+            XCTAssertEqual(session.step, .lift(item: 0, set: 1))
             session.finishSet()
-            XCTAssertEqual(session.step, .rest(item: 0, set: 1))
-            session.skip()
             XCTAssertEqual(session.step, .chooseNext(after: 0))
             session.chooseNext(1)
-            session.skip()
             session.finishSet()
             XCTAssertEqual(session.step, .done)
             session.renameLog(0, to: Exercise(name: "Chest press machine", weight: 50))

@@ -18,7 +18,6 @@ final class GymSession: ObservableObject {
     let title: String
     let gym: GymLocation
     let getReady: Int
-    let transition: Int
     @Published private(set) var items: [PlannedExercise]
     @Published private(set) var logs: [ExerciseLog]
     @Published private(set) var step: Step = .getReady(item: 0, set: 1)
@@ -44,13 +43,12 @@ final class GymSession: ObservableObject {
     private var observer: NSObjectProtocol?
     private let startDate = Date()
 
-    init(title: String, items: [PlannedExercise], gym: GymLocation, getReady: Int, transition: Int,
+    init(title: String, items: [PlannedExercise], gym: GymLocation, getReady: Int,
          cue: CueMode, countdownSeconds: Int, haptics: Bool, awake: Bool) {
         self.title = title
         self.items = items
         self.gym = gym
         self.getReady = 5
-        self.transition = max(0, transition)
         self.cue = cue
         self.countdownSeconds = countdownSeconds
         self.haptics = haptics
@@ -134,7 +132,7 @@ final class GymSession: ObservableObject {
             step = .chooseNext(after: -1)
             running = false
         } else {
-            enterGetReady(item: 0, set: 1, renderTrack: true)
+            enterLift(item: 0, set: 1)
         }
     }
 
@@ -144,8 +142,11 @@ final class GymSession: ObservableObject {
         logs[item].kind = items[item].exercise.displayKind(alternative: items[item].alternative)
         logs[item].sets.append(SetLog(reps: items[item].exercise.reps, weight: weight(item)))
         guard let next = nextSet(after: item, set: set) else { finish(); return }
-        let restSeconds = next.item == item ? items[item].exercise.rest : transition
-        enterRest(item: item, set: set, seconds: restSeconds)
+        if next.item == item {
+            enterRest(item: item, set: set, seconds: items[item].exercise.rest)
+        } else {
+            advanceAfterRest(item: item, next: next)
+        }
     }
 
     func skip() {
@@ -172,23 +173,6 @@ final class GymSession: ObservableObject {
         return Array(items.indices.dropFirst(previous + 1))
     }
 
-    /// Exercises you can do instead of `item` right now: later in the session and not started yet.
-    func switchOptions(for item: Int) -> [Int] {
-        guard logs.indices.contains(item), logs[item].sets.isEmpty else { return [] }
-        return items.indices.filter { $0 > item && logs[$0].sets.isEmpty }
-    }
-
-    /// Do another exercise from this session first; the current one moves back in the order.
-    func switchTo(_ index: Int, from item: Int) {
-        guard switchOptions(for: item).contains(index) else { return }
-        let chosen = items.remove(at: index)
-        let entry = logs.remove(at: index)
-        items.insert(chosen, at: item)
-        logs.insert(entry, at: item)
-        guide.pause()
-        enterGetReady(item: item, set: 1, renderTrack: true)
-    }
-
     /// Correct the weight you actually used, e.g. on the summary. Updates every logged set
     /// of that exercise and the weight you start with next time.
     func adjustLoggedWeight(_ item: Int, by delta: Double) {
@@ -208,7 +192,7 @@ final class GymSession: ObservableObject {
         let entry = logs.remove(at: index)
         items.insert(item, at: previous + 1)
         logs.insert(entry, at: previous + 1)
-        enterGetReady(item: previous + 1, set: 1, renderTrack: true)
+        enterLift(item: previous + 1, set: 1)
     }
 
     private var restLeadsToSet: Bool {

@@ -152,12 +152,12 @@ final class TrainingModelTests: XCTestCase {
         let routine = Routine.starters[0]
         let four = routine.exercises.prefix(4).map { PlannedExercise(exercise: $0) }
         let six = routine.exercises.map { PlannedExercise(exercise: $0) }
-        let shortEstimate = GymPlan.estimate(Array(four), getReady: 10, transition: 120)
-        let fullEstimate = GymPlan.estimate(six, getReady: 10, transition: 120)
+        let shortEstimate = GymPlan.estimate(Array(four), getReady: 10)
+        let fullEstimate = GymPlan.estimate(six, getReady: 10)
         XCTAssertGreaterThan(fullEstimate, shortEstimate)
-        // One exercise, 3 × 10 with 75 s rest: 3 × (10 + 45) + 2 × 75 = 315 s
+        // One exercise, 3 × 10 with 75 s rest: 3 × 45 + 2 × (75 + 10) = 305 s
         XCTAssertEqual(GymPlan.estimate([PlannedExercise(exercise: Exercise(name: "X", weight: 1, reps: 10))],
-                                        getReady: 10, transition: 120), 315)
+                                        getReady: 10), 305)
     }
     func testWeightSettingPerGymAndAlternative() {
         var e = Exercise(name: "Hip adduction", weight: 40, lbWeight: 25, altName: "Cable adduction", altWeight: 10)
@@ -419,5 +419,15 @@ extension ActivityTests {
                     SessionLog.bouldering(at: old), SessionLog.bouldering(at: now.addingTimeInterval(3600))]
         XCTAssertEqual(Achievements.sessionsThisWeek(logs, now: now), 2)
         XCTAssertEqual(Achievements.activeDays(logs, now: now), [Achievements.calendar.startOfDay(for: now)])
+    }
+}
+
+final class ExerciseTechniqueTests: XCTestCase {
+    func testBuiltInExercisesHaveTechnique() {
+        let exercises = ExerciseLibrary.all + Routine.ankleRehab
+        for exercise in exercises {
+            XCTAssertNotNil(ExerciseTechnique.forExercise(exercise.name), exercise.name)
+        }
+        XCTAssertNil(ExerciseTechnique.forExercise("My custom movement"))
     }
 }

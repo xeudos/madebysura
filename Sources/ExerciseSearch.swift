@@ -10,6 +10,7 @@ struct ExerciseSearch: View {
     @EnvironmentObject private var store: WorkoutStore
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @State private var techniqueExercise: Exercise?
 
     var body: some View {
         let namesInRoutine = Set(inRoutine.map { $0.name.lowercased() })
@@ -26,8 +27,9 @@ struct ExerciseSearch: View {
                                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                     Button(role: .destructive) { removeFromRoutine(exercise) } label: {
                                         Label("Remove", systemImage: "trash")
-                                    }
+                                    }.accessibilityIdentifier("exercise.remove.\(exercise.name)")
                                 }
+                                .contextMenu { techniqueButton(for: exercise) }
                                 .accessibilityAction(named: "Remove from routine") { removeFromRoutine(exercise) }
                         }
                     }
@@ -49,6 +51,7 @@ struct ExerciseSearch: View {
                                         Spacer()
                                     }.frame(minHeight: 44).tapArea()
                                 }.buttonStyle(.plain)
+                                    .contextMenu { techniqueButton(for: exercise) }
                                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                         if custom != nil {
                                             Button {
@@ -69,6 +72,9 @@ struct ExerciseSearch: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                         prompt: "Exercise or muscle group")
             .autocorrectionDisabled()
+            .sheet(item: $techniqueExercise) { exercise in
+                ExerciseTechniqueView(exercise: exercise).presentationDetents([.medium, .large])
+            }
             .toolbar {
                 if let custom {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -79,6 +85,12 @@ struct ExerciseSearch: View {
             }
         }
     }
+    private func techniqueButton(for exercise: Exercise) -> some View {
+        Button { techniqueExercise = exercise } label: {
+            Label("Technique", systemImage: "play.rectangle")
+        }
+    }
+
 }
 
 private struct ExerciseChange: ViewModifier {

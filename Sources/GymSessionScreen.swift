@@ -18,10 +18,10 @@ struct GymSessionScreen: View {
     private let haptics: Bool
     private let awake: Bool
 
-    init(title: String, items: [PlannedExercise], gym: GymLocation, getReady: Int, transition: Int,
+    init(title: String, items: [PlannedExercise], gym: GymLocation, getReady: Int,
          cue: CueMode, countdownSeconds: Int, haptics: Bool, awake: Bool, stretchFirst: Bool = false) {
         _session = StateObject(wrappedValue: GymSession(title: title, items: items, gym: gym, getReady: getReady,
-            transition: transition, cue: cue, countdownSeconds: countdownSeconds, haptics: haptics, awake: awake))
+            cue: cue, countdownSeconds: countdownSeconds, haptics: haptics, awake: awake))
         _stretching = State(initialValue: stretchFirst)
         self.cue = cue; self.countdownSeconds = countdownSeconds; self.haptics = haptics; self.awake = awake
     }
@@ -219,21 +219,6 @@ struct GymSessionScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Do another exercise from this session first.
-    private func switchMenu(item: Int) -> some View {
-        Menu {
-            ForEach(session.switchOptions(for: item), id: \.self) { index in
-                Button("\(session.name(index)) · \(session.weightText(index))") { session.switchTo(index, from: item) }
-            }
-        } label: {
-            Label("Switch exercise", systemImage: "arrow.triangle.swap")
-                .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                .padding(.horizontal, 16).padding(.vertical, 11)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: 44).tapArea()
-        }
-    }
-
     private func exerciseCard(item: Int, set: Int, title: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
@@ -249,7 +234,6 @@ struct GymSessionScreen: View {
                 Text(session.name(item)).font(.system(size: 22, weight: .bold)).lineLimit(2)
             }
             weightControl(item: item, large: false)
-            if item < session.items.count, !session.switchOptions(for: item).isEmpty { switchMenu(item: item) }
         }
         .padding(16).glass(radius: 22)
     }
@@ -276,7 +260,6 @@ struct GymSessionScreen: View {
                 Label(clockText(session.liftSeconds), systemImage: "stopwatch")
                     .font(Theme.numerals(15, weight: .semibold)).monospacedDigit().foregroundStyle(.secondary)
             }
-            if !session.switchOptions(for: item).isEmpty { switchMenu(item: item) }
             setDots(item: item, current: set)
         }
     }
