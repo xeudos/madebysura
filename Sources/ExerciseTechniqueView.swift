@@ -5,6 +5,8 @@ struct ExerciseTechniqueView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var playing = true
+    @State private var elapsed = 0.0
+    @State private var started = Date()
 
     var body: some View {
         NavigationStack {
@@ -13,27 +15,32 @@ struct ExerciseTechniqueView: View {
                     Text(exercise.name).font(.title2.bold())
                     if let technique = ExerciseTechnique.forExercise(exercise.name) {
                         VStack(alignment: .leading, spacing: 12) {
-                            if playing && !reduceMotion {
-                                TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-                                    let seconds = context.date.timeIntervalSinceReferenceDate
-                                    diagram(technique.motion, progress: (1 - cos(seconds * .pi / 1.5)) / 2)
-                                }
-                            } else {
-                                diagram(technique.motion, progress: 1)
-                            }
-                            HStack {
-                                Text("Movement path").font(.footnote).foregroundStyle(.secondary)
-                                Spacer()
-                                if !reduceMotion {
-                                    Button {
-                                        playing.toggle()
-                                    } label: {
-                                        Label(playing ? "Pause animation" : "Play animation",
-                                              systemImage: playing ? "pause.fill" : "play.fill")
-                                            .labelStyle(.iconOnly)
-                                            .frame(minWidth: 44, minHeight: 44)
+                            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !playing || reduceMotion)) { context in
+                                let running = playing && !reduceMotion
+                                let time = elapsed + (running ? max(0, context.date.timeIntervalSince(started)) : 0)
+                                let progress = (1 - cos(time * .pi / 1.8)) / 2
+                                let alternate = Int(time / 3.6) % 2 == 1
+                                let pose = TechniquePose(technique.motion, progress: progress, alternate: alternate)
+                                diagram(pose)
+                                HStack(spacing: 14) {
+                                    if !reduceMotion {
+                                        Button {
+                                            if playing { elapsed += Date().timeIntervalSince(started) }
+                                            else { started = Date() }
+                                            playing.toggle()
+                                        } label: {
+                                            Label(playing ? "Pause animation" : "Play animation",
+                                                  systemImage: playing ? "pause.fill" : "play.fill")
+                                                .labelStyle(.iconOnly)
+                                                .frame(width: 44, height: 44)
+                                        }
                                     }
-                                }
+                                    Slider(value: Binding(get: { progress }, set: { value in
+                                        playing = false
+                                        elapsed = acos(1 - 2*value) * 1.8 / .pi
+                                    }), in: 0...1)
+                                    .accessibilityLabel("Exercise position")
+                                }.tint(Theme.accent)
                             }
                         }.padding(16).glass(radius: 22)
                         Text(technique.cue).font(.body)
@@ -51,50 +58,35 @@ struct ExerciseTechniqueView: View {
         }
     }
 
-    private func diagram(_ motion: ExerciseTechnique.Motion, progress: Double) -> some View {
+    private func diagram(_ pose: TechniquePose) -> some View {
         Canvas { context, size in
-            let points = tracks(motion)
-            for track in points {
-                func point(_ amount: Double) -> CGPoint {
-                    let t = CGFloat(amount)
-                    let start = track[0], control = track[1], end = track[2]
-                    return CGPoint(x: size.width * ((1-t)*(1-t)*start.x + 2*(1-t)*t*control.x + t*t*end.x),
-                                   y: size.height * ((1-t)*(1-t)*start.y + 2*(1-t)*t*control.y + t*t*end.y))
-                }
+            let scale = min(size.width / 240, size.height / 224)
+            context.translateBy(x: size.width / 2 - 120 * scale, y: size.height / 2 - 90 * scale)
+            context.scaleBy(x: scale, y: scale)
+            func point(_ joint: Joint) -> CGPoint { CGPoint(x: joint.x, y: joint.y) }
+            var ground = Path()
+            ground.move(to: CGPoint(x: 24, y: 186))
+            ground.addLine(to: CGPoint(x: 216, y: 186))
+            context.stroke(ground, with: .color(.secondary.opacity(0.3)), lineWidth: 1)
+            for segment in pose.lines {
                 var path = Path()
-                path.move(to: point(0))
-                for index in 1...32 { path.addLine(to: point(Double(index) / 32)) }
-                context.stroke(path, with: .color(Theme.accent.opacity(0.35)),
-                               style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 6]))
-                for position in [0.0, 1.0] {
-                    let anchor = point(position)
-                    let ring = Path(ellipseIn: CGRect(x: anchor.x - 6, y: anchor.y - 6, width: 12, height: 12))
-                    context.stroke(ring, with: .color(Theme.accent), lineWidth: 2)
+                path.move(to: point(segment.start))
+                path.addLine(to: point(segment.end))
+                let color: Color
+                switch segment.style {
+                case .equipment: color = .secondary.opacity(0.55)
+                case .far: color = .secondary
+                case .body: color = .primary
+                case .active: color = Theme.accent
                 }
-                let marker = point(progress)
-                context.fill(Path(ellipseIn: CGRect(x: marker.x - 10, y: marker.y - 10, width: 20, height: 20)),
-                             with: .color(Theme.accent))
+                context.stroke(path, with: .color(color),
+                               style: StrokeStyle(lineWidth: segment.width, lineCap: .round))
             }
+            let center = point(pose.head)
+            let head = Path(ellipseIn: CGRect(x: center.x - 11, y: center.y - 12, width: 22, height: 24))
+            context.fill(head, with: .color(.primary))
         }
-        .frame(height: 130)
+        .frame(height: 252)
         .accessibilityHidden(true)
-    }
-
-    private func tracks(_ motion: ExerciseTechnique.Motion) -> [[CGPoint]] {
-        func curve(_ x: CGFloat, _ y: CGFloat, _ u: CGFloat, _ v: CGFloat, _ a: CGFloat, _ b: CGFloat) -> [CGPoint] {
-            [CGPoint(x: x, y: y), CGPoint(x: u, y: v), CGPoint(x: a, y: b)]
-        }
-        switch motion {
-        case .up: return [curve(0.5, 0.8, 0.5, 0.5, 0.5, 0.2)]
-        case .down: return [curve(0.5, 0.2, 0.5, 0.5, 0.5, 0.8)]
-        case .push: return [curve(0.22, 0.5, 0.5, 0.5, 0.78, 0.5)]
-        case .pull: return [curve(0.78, 0.5, 0.5, 0.5, 0.22, 0.5)]
-        case .open: return [curve(0.4, 0.74, 0.2, 0.66, 0.18, 0.3), curve(0.6, 0.74, 0.8, 0.66, 0.82, 0.3)]
-        case .close: return tracks(.open).map { Array($0.reversed()) }
-        case .arcUp: return [curve(0.35, 0.8, 0.76, 0.64, 0.62, 0.2)]
-        case .arcDown: return tracks(.arcUp).map { Array($0.reversed()) }
-        case .arcForward: return [curve(0.35, 0.25, 0.67, 0.3, 0.72, 0.77)]
-        case .turn: return [curve(0.22, 0.64, 0.5, 0.19, 0.78, 0.64)]
-        }
     }
 }

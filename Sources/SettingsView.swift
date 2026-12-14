@@ -40,7 +40,7 @@ struct SettingsView: View {
                     }
                     Button("Restore starter routines") { store.restoreStarterRoutines() }
                 } footer: {
-                    Text("Made by Sura · 3.8.3\nYour routines, timers and log stay on this device.")
+                    Text("Made by Sura · 3.8.4\nYour routines, timers and log stay on this device.")
                 }
             }
             .scrollContentBackground(.hidden).background(Theme.background)
