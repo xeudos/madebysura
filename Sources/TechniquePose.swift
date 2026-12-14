@@ -22,7 +22,7 @@ struct Joint {
 
 struct TechniquePose {
     typealias P = Joint
-    enum Style { case equipment, body, active, far }
+    enum Style { case equipment, body, active, far, steel, plate, grip }
     struct Segment {
         let start, end: Joint
         let width: Double
@@ -47,17 +47,27 @@ struct TechniquePose {
             line(p.offset(6, 12), P(p.x + 6, 185))
             if back { line(base, base.offset(0, -55), 8) }
         }
+        func dumbbell(_ hand: P) {
+            line(hand.offset(-11,0),hand.offset(11,0),4,.steel)
+            for x in [-8.0,8.0] { line(hand.offset(x,-4),hand.offset(x,4),5,.plate) }
+        }
+        if motion == .bench || motion == .incline || motion == .inclineDumbbells {
+            let press = BenchPress(motion, progress: t)
+            head = press.head
+            lines = press.segments
+            return
+        }
         var hip = P(115, 98), angle = -90.0
         var knee = P(115, 138), ankle = P(115, 178), foot = 0.0
         var facing = false, doubleLeg = false, activeLeg = false, activeCore = false
         var arm = 86.0, forearm = 76.0
-        var platform: (P, P)?
+
         switch motion {
-        case .kneeExtension, .seatedCurl, .legPress, .row, .chest, .overhead, .pulldown,
+        case .kneeExtension, .seatedCurl, .legPress, .row, .chest, .overhead, .machinePress, .pulldown,
              .rearFly, .spread, .squeeze, .inversion, .crunch, .preacher, .armExtension,
              .sittingCurl, .inclineCurl:
             hip = P(92, 136)
-            facing = [.overhead, .pulldown, .rearFly, .spread, .squeeze, .inversion].contains(motion)
+            facing = [.overhead, .machinePress, .pulldown, .rearFly, .spread, .squeeze, .inversion].contains(motion)
             if facing { hip = P(120, 136) }
             doubleLeg = facing
             knee = hip.offset(40, 0)
@@ -88,7 +98,7 @@ struct TechniquePose {
                 angle += 46*t
                 activeCore = true
             } else if motion == .sittingCurl { angle += 20 }
-        case .proneCurl, .inclinedRow:
+        case .proneCurl, .inclinedRow, .tBar:
             hip = P(116, 128)
             angle = motion == .proneCurl ? 180 : -140
             knee = hip.extend(40, motion == .proneCurl ? 0 : 35)
@@ -98,7 +108,7 @@ struct TechniquePose {
             line(hip.offset(0, 13), hip.offset(0, 13).extend(62, angle), 9)
             line(hip.offset(-20, 10), P(96,185))
             if activeLeg { line(hip.offset(0,13), knee.offset(0,13), 9) }
-        case .squat, .singleSquat, .hinge, .calf, .kickback:
+        case .squat, .singleSquat, .hinge, .cableHinge, .calf, .kickback:
             activeLeg = true
             if motion == .calf || motion == .kickback || motion == .singleSquat {
                 if motion == .calf {
@@ -114,8 +124,8 @@ struct TechniquePose {
                 }
                 line(P(169, 77), P(169, 185))
             }
-            if motion == .squat || motion == .singleSquat || motion == .hinge {
-                let hinge = motion == .hinge
+            if motion == .squat || motion == .singleSquat || motion == .hinge || motion == .cableHinge {
+                let hinge = motion == .hinge || motion == .cableHinge
                 knee = ankle.extend(40, -90 + (hinge ? 6 : 25)*t)
                 hip = knee.extend(40, -90 - (hinge ? 32 : 85)*t)
                 angle += (hinge ? 68 : 34)*t
@@ -128,9 +138,9 @@ struct TechniquePose {
                 let free = hip.offset(9,37)
                 limb(hip, free, free.offset(-31,20), .far, leg: true)
             }
-        case .bench, .incline, .skull:
+        case .skull:
             hip = P(129, 136)
-            angle = motion == .incline ? -148 : 180
+            angle = 180
             knee = hip.offset(40,0)
             ankle = knee.offset(0,42)
             line(hip.offset(0,13), hip.offset(0,13).extend(82,angle), 8)
@@ -185,7 +195,7 @@ struct TechniquePose {
             hip = knee.offset(-10,-39)
             angle += 62*t
             activeCore = true
-        case .fly, .lateral, .shrug, .facePull:
+        case .fly, .lateral, .cableRaise, .delts, .shrug, .facePull:
             facing = true
             doubleLeg = true
             hip = P(120,98)
@@ -232,16 +242,19 @@ struct TechniquePose {
                 func relative(_ x: Double, _ y: Double) -> P { s.offset(x*sign,y) }
                 var e = relative(6,27), h = relative(7,53)
                 switch motion {
-                case .overhead:
+                case .overhead, .machinePress:
                     e = relative(25-18*t, 3-29*t)
                     h = e.offset(-sign*4*t,-26)
-                    line(h.offset(-9,0),h.offset(9,0),7)
+                    if motion == .machinePress {
+                        line(relative(53,-46),h,4)
+                        line(h.offset(-8,0),h.offset(8,0),5,.steel)
+                    }
                 case .pullUp, .pulldown:
                     let y = motion == .pullUp ? 17 : 30+58*t
                     h = P(120+sign*37,y)
                     e = s.bend(to:h,length:29,side:sign)
                     if sign > 0 && motion == .pulldown { line(P(68,y),P(172,y),6);line(P(120,8),P(120,y),2) }
-                case .lateral:
+                case .lateral, .cableRaise, .delts:
                     let a = 81-81*t
                     e = s.extend(28,sign > 0 ? a : 180-a)
                     h = e.extend(27,sign > 0 ? a+6 : 174-a)
@@ -255,20 +268,23 @@ struct TechniquePose {
                     h = shoulder.offset(39*amount+sign*3,31)
                 default: break
                 }
+                if motion == .delts {
+                    h = e.offset(0,-21)
+                    line(e,e.offset(0,5),12,.equipment)
+                }
+                if motion == .cableRaise { line(h, P(120-sign*39,182),2) }
                 limb(s,e,h,armStyle)
+                if [.lateral,.shrug,.overhead].contains(motion) { dumbbell(h) }
             }
         } else {
             var target: P?
             switch motion {
-            case .bench, .incline:
-                arm = 17-104*t
-                forearm = -90
             case .chest, .pallof, .row:
                 let reach = motion == .row ? 1-t : t
                 target = shoulder.offset(12+43*reach, motion == .row ? 24 : 9)
                 if motion == .row, let target { line(target,P(213,134),2) }
-            case .inclinedRow: arm = 90-102*t; forearm = 90
-            case .curl, .inclineCurl, .sittingCurl: arm = 86; forearm = 81-142*t
+            case .inclinedRow, .tBar: target = shoulder.offset(5 + 15*t,54 - 39*t)
+            case .curl, .inclineCurl, .sittingCurl, .cableCurl, .awayCurl: arm = 86; forearm = 81-142*t
             case .pushdown: arm = 86; forearm = -12+96*t
             case .armExtension, .preacher:
                 arm = 43
@@ -281,7 +297,8 @@ struct TechniquePose {
             case .pushUp: target = P(175,181)
             case .squat: arm = 25; forearm = -80
             case .singleSquat, .calf, .kickback: target = P(169,82)
-            case .hinge: arm = 90; forearm = 90
+            case .hinge: arm = 83+10*t; forearm = arm
+            case .cableHinge: target = hip.offset(12-24*t,28)
             case .proneCurl: arm = 130; forearm = -72
             case .bridge, .thrust, .reverseCrunch: arm = 6; forearm = 0
             case .floorCrunch, .crunch, .kneelingCrunch: arm = angle+113; forearm = angle+9
@@ -291,13 +308,20 @@ struct TechniquePose {
                 forearm = arm
             default: arm = 77; forearm = 14
             }
-            let elbow = target.map { shoulder.bend(to:$0,length:29,side:1) } ?? shoulder.extend(28,arm)
+            let elbow = target.map { shoulder.bend(to:$0,length:29,side:(motion == .inclinedRow || motion == .tBar) ? -1 : 1) } ?? shoulder.extend(28,arm)
             let hand = target ?? elbow.extend(28,forearm)
-            if [.bench,.incline,.hinge,.curl,.inclineCurl,.sittingCurl,.skull,.triceps,.inclinedRow].contains(motion) {
-                platform = (hand.offset(-8,0),hand.offset(8,0))
+            switch motion {
+            case .tBar: line(hand,P(167,182),5,.steel)
+            case .cableCurl: line(hand,P(198,182),2)
+            case .cableHinge,.awayCurl: line(hand,P(34,182),2)
+            case .pushdown,.sweep: line(hand,P(191,12),2)
+            case .chest: line(hand,hand.offset(0,12),5,.steel)
+            default: break
             }
             limb(shoulder,elbow,hand,motion == .deadBug && alternate ? .active : armStyle)
-            if let platform { line(platform.0,platform.1,9) }
+            if [.hinge,.curl,.inclineCurl,.sittingCurl,.skull,.triceps,.inclinedRow].contains(motion) {
+                dumbbell(hand)
+            }
         }
         lines = parts
     }

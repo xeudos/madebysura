@@ -18,3 +18,28 @@ final class TechniquePoseTests: XCTestCase {
         }
     }
 }
+
+extension TechniquePoseTests {
+    func testBarStaysOverChestAndGripRemainsFixed() {
+        for motion in [ExerciseTechnique.Motion.bench, .incline] {
+            var previous = BenchPress(motion, progress: 0)
+            for i in 1...40 {
+                let frame = BenchPress(motion, progress: Double(i)/40)
+                XCTAssertEqual(frame.halfGrip, BenchPress.halfShoulders)
+                XCTAssertLessThan(frame.reach, previous.reach)
+                XCTAssertLessThan(frame.reach, 18)
+                XCTAssertGreaterThan(frame.height, previous.height)
+                XCTAssertEqual(frame.segments.filter { $0.style == .grip }.count, 2)
+                XCTAssertEqual(frame.segments.filter { $0.style == .steel }.count, 1)
+                previous = frame
+            }
+            XCTAssertEqual(previous.reach, 0)
+        }
+    }
+
+    func testDumbbellsAreIndependent() {
+        let pose = TechniquePose(.inclineDumbbells, progress: 0.5)
+        XCTAssertEqual(pose.lines.filter { $0.style == .steel }.count, 2)
+        XCTAssertEqual(pose.lines.filter { $0.style == .plate }.count, 4)
+    }
+}

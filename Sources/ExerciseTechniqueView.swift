@@ -68,7 +68,15 @@ struct ExerciseTechniqueView: View {
             ground.move(to: CGPoint(x: 24, y: 186))
             ground.addLine(to: CGPoint(x: 216, y: 186))
             context.stroke(ground, with: .color(.secondary.opacity(0.3)), lineWidth: 1)
+            let center = point(pose.head)
+            let head = Path(ellipseIn: CGRect(x: center.x - 11, y: center.y - 12, width: 22, height: 24))
+            let press = pose.lines.contains { $0.style == .grip }
+            var headDrawn = false
             for segment in pose.lines {
+                if press && !headDrawn && segment.style == .active {
+                    context.fill(head, with: .color(.primary))
+                    headDrawn = true
+                }
                 var path = Path()
                 path.move(to: point(segment.start))
                 path.addLine(to: point(segment.end))
@@ -78,13 +86,14 @@ struct ExerciseTechniqueView: View {
                 case .far: color = .secondary
                 case .body: color = .primary
                 case .active: color = Theme.accent
+                case .steel: color = Theme.blue
+                case .plate: color = .primary
+                case .grip: color = Theme.accent
                 }
                 context.stroke(path, with: .color(color),
                                style: StrokeStyle(lineWidth: segment.width, lineCap: .round))
             }
-            let center = point(pose.head)
-            let head = Path(ellipseIn: CGRect(x: center.x - 11, y: center.y - 12, width: 22, height: 24))
-            context.fill(head, with: .color(.primary))
+            if !headDrawn { context.fill(head, with: .color(.primary)) }
         }
         .frame(height: 252)
         .accessibilityHidden(true)
