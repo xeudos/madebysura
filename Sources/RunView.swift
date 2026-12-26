@@ -216,7 +216,7 @@ struct RunView: View {
             .padding(.bottom, 8).padding(.horizontal, 8).glass(radius: 22)
             VStack(alignment: .leading, spacing: 5) {
                 Text("Select a step · times exclude stretching").font(.subheadline.weight(.medium))
-                Text("Includes a 5 min warm-up at 5 km/h, 5 seconds to get ready before each run interval and a 5 min cool-down at 4.5 km/h.")
+                Text("Warm up for 5 min at 5 km/h. The last 5 seconds of each walk count down to the run. Cool down for 5 min at 4.5 km/h.")
                     .font(.footnote).foregroundStyle(.secondary)
             }.padding(.horizontal, 4)
         }.padding(.vertical, 4)

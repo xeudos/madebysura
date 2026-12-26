@@ -14,18 +14,24 @@ struct SessionScreen: View {
     @State private var celebrations: [Celebration] = []
     @State private var excludedExercises: Set<UUID> = []
     private let runStepID: String?
+    private let logCardio: Bool
     /// When set, the screen hands over instead of showing "Session complete" (e.g. stretch before the gym).
     private let onComplete: (() -> Void)?
 
     init(workout: Workout, cue: CueMode, countdownSeconds: Int, haptics: Bool, awake: Bool,
-         runStepID: String? = nil, onComplete: (() -> Void)? = nil) {
+         runStepID: String? = nil, logCardio: Bool = false, onComplete: (() -> Void)? = nil) {
         _session = StateObject(wrappedValue: WorkoutSession(workout: workout, cue: cue,
             countdownSeconds: countdownSeconds, haptics: haptics, awake: awake))
         self.runStepID = runStepID
+        self.logCardio = logCardio
         self.onComplete = onComplete
     }
     private var kind: PhaseKind { session.phase?.kind ?? .prepare }
-    private var color: Color { session.finished ? Theme.success : Theme.color(kind) }
+    private var runningSoon: Bool {
+        session.phase?.runWalk == true && session.nextPhase?.kind == .work &&
+        session.snapshot.remaining <= 5 && !session.finished
+    }
+    private var color: Color { session.finished ? Theme.success : Theme.color(runningSoon ? .prepare : kind) }
     private var subtitle: String? {
         if !session.running && !session.preparing && !session.finished { return "Paused" }
         guard let phase = session.phase, phase.name != phase.kind.title else { return nil }
@@ -49,7 +55,7 @@ struct SessionScreen: View {
                         Text(session.phase?.name ?? "Exercise").font(.largeTitle.bold())
                         Text("8 reps · Tap Exercise done when finished").foregroundStyle(.secondary)
                     } else {
-                        PhaseLabel(title: kind.title, color: color)
+                        PhaseLabel(title: runningSoon ? "Get ready" : kind.title, color: color)
                         ProgressRing(progress: session.snapshot.phaseProgress, color: color, lineWidth: compact ? 9 : 11) {
                             VStack(spacing: 4) {
                                 Text(clockText(session.snapshot.remaining))
@@ -249,7 +255,7 @@ struct SessionScreen: View {
         }
         if session.finished && !logged {
             let exercises = session.completedExercises.filter { !excludedExercises.contains($0.exerciseID) }
-            if !exercises.isEmpty {
+            if !exercises.isEmpty || (logCardio && session.actualSeconds >= 1) {
                 logged = true
                 store.add(SessionLog(date: Date(), kind: .timer, title: session.workout.name,
                                      duration: Int(session.actualSeconds.rounded()), exercises: exercises))

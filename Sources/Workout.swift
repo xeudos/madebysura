@@ -234,7 +234,8 @@ struct Workout: Codable, Identifiable, Equatable {
                 }
                 let duration = block.kind == .exercise ? 1 : block.duration
                 result.append(WorkoutPhase(kind: block.kind.phase, duration: duration, round: round, set: 0,
-                                           name: name, exerciseID: block.kind == .exercise ? block.id : nil))
+                                           name: name, runWalk: trackPain && (block.kind == .warmup || block.kind == .rest),
+                                           exerciseID: block.kind == .exercise ? block.id : nil))
             }
         }
         let total = max(1, rounds)
@@ -273,6 +274,7 @@ struct WorkoutPhase: Equatable {
     let set: Int
     let name: String
     var isStretch = false
+    var runWalk = false
     var exerciseID: UUID? = nil
 }
 
@@ -324,7 +326,7 @@ func minutesText(_ seconds: Int) -> String {
 
 enum CountdownSchedule {
     /// How many seconds of countdown beeps a phase gets.
-    /// Only Get ready blocks beep (every second). Work, rest and recovery end silently;
+    /// Run walks count down in place. Regular work, rest and recovery end silently;
     /// warm up and cool down use the countdown warning.
     static func lead(for phases: [WorkoutPhase], index: Int, warning: Int) -> Int {
         guard phases.indices.contains(index) else { return 0 }
@@ -333,7 +335,7 @@ enum CountdownSchedule {
         if phase.isStretch { return 0 }
         if phase.kind == .prepare { return min(10, phase.duration) }
         let next = phases.indices.contains(index + 1) ? phases[index + 1] : nil
-        _ = next
+        if phase.runWalk && next?.kind == .work { return min(5, phase.duration) }
         if phase.kind == .work || phase.kind == .rest || phase.kind == .recover { return 0 }
         return warning
     }

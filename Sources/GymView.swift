@@ -2,6 +2,20 @@ import SwiftUI
 
 struct GymView: View {
     @EnvironmentObject private var store: WorkoutStore
+    @State private var path: [UUID] = []
+    @AppStorage("gym.copiedRoutine.v1") private var clipboard = Data()
+    @State private var showCardio = false
+
+    private var copiedRoutine: Routine? {
+        try? JSONDecoder().decode(Routine.self, from: clipboard)
+    }
+
+    private func duplicate(_ source: Routine) {
+        let copy = source.duplicate(existing: store.routines)
+        store.routines.append(copy)
+        path.append(copy.id)
+    }
+
     @State private var showClimb = false
     @State private var showRehab = false
 
@@ -14,7 +28,7 @@ struct GymView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     WeekSummary()
@@ -24,11 +38,28 @@ struct GymView: View {
                             quickAction("Ankle rehab", "figure.strengthtraining.functional", Theme.mint) { showRehab = true }
                         }
                     }.padding(.top, 12).padding(.bottom, 14)
-                    Text("Routines").font(.headline).frame(minHeight: 44)
+                    HStack {
+                        Text("Routines").font(.headline)
+                        Spacer()
+                        if let copied = copiedRoutine {
+                            Button { duplicate(copied) } label: {
+                                Label("Paste", systemImage: "doc.on.clipboard")
+                                    .font(.subheadline).frame(minHeight: 44).tapArea()
+                            }
+                            .accessibilityLabel("Paste " + copied.name)
+                            .contextMenu { Button("Clear copied routine") { clipboard = Data() } }
+                        }
+                    }.frame(minHeight: 44)
                     ForEach(store.routines) { routine in
                         NavigationLink(value: routine.id) { card(routine) }
                             .buttonStyle(PressStyle())
                             .contextMenu {
+                                Button { duplicate(routine) } label: {
+                                    Label("Duplicate", systemImage: "plus.square.on.square")
+                                }
+                                Button { clipboard = (try? JSONEncoder().encode(routine)) ?? Data() } label: {
+                                    Label("Copy", systemImage: "doc.on.doc")
+                                }
                                 Button(role: .destructive) {
                                     store.routines.removeAll { $0.id == routine.id }
                                 } label: { Label("Delete routine", systemImage: "trash") }
@@ -41,6 +72,9 @@ struct GymView: View {
             .background(Theme.background)
             .navigationTitle("Gym").navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showCardio = true } label: { Label("Cardio", systemImage: "figure.run").labelStyle(.titleAndIcon) }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         store.routines.append(Routine(name: "New routine", subtitle: "Your exercises",
@@ -48,6 +82,7 @@ struct GymView: View {
                     } label: { Label("New routine", systemImage: "plus") }
                 }
             }
+            .sheet(isPresented: $showCardio) { CardioMachines() }
             .sheet(isPresented: $showClimb) {
                 BoulderingSheet().presentationDetents([.medium, .large])
             }
@@ -106,6 +141,8 @@ struct RoutineDetailView: View {
     @State private var selected: Set<UUID> = []
     @State private var selectedRehab: Set<UUID> = []
     @State private var didLoad = false
+    @State private var renaming = false
+    @State private var newTitle = ""
     @State private var showLibrary = false
     @State private var addCustom = false
     @State private var exerciseSheet: ExerciseSheet?
@@ -203,9 +240,22 @@ struct RoutineDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    newTitle = routine.name
+                    renaming = true
+                } label: { Label("Rename routine", systemImage: "pencil") }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button { showLibrary = true } label: { Label("Add exercise", systemImage: "plus") }
                     .accessibilityIdentifier("gym.addExercise")
             }
+        }
+        .alert("Rename routine", isPresented: $renaming) {
+            TextField("Name", text: $newTitle)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                store.routines[index].name = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            }.disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .sheet(isPresented: $showLibrary, onDismiss: addCustomIfRequested) {
             ExerciseSearch(inRoutine: routine.exercises,

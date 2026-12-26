@@ -131,6 +131,24 @@ struct Routine: Codable, Identifiable, Equatable {
         self.rehab = rehab; self.transition = transition; self.symbol = symbol
     }
 
+    func duplicate(existing: [Routine]) -> Routine {
+        let used = Set(existing.map { $0.name.lowercased() })
+        let base = name + " · Copy"
+        var title = base
+        var number = 2
+        while used.contains(title.lowercased()) {
+            title = base + " " + String(number)
+            number += 1
+        }
+        func fresh(_ source: Exercise) -> Exercise {
+            var copy = source
+            copy.id = UUID()
+            return copy
+        }
+        return Routine(name: title, subtitle: subtitle, exercises: exercises.map(fresh),
+                       rehab: rehab.map(fresh), transition: transition, symbol: symbol)
+    }
+
     private enum CodingKeys: String, CodingKey { case id, name, subtitle, exercises, rehab, transition, symbol }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)

@@ -9,16 +9,22 @@ struct ExerciseSearch: View {
     let pick: (Exercise) -> Void
     @EnvironmentObject private var store: WorkoutStore
     @Environment(\.dismiss) private var dismiss
+    @State private var machines = false
     @State private var query = ""
     @State private var techniqueExercise: Exercise?
 
     var body: some View {
         let namesInRoutine = Set(inRoutine.map { $0.name.lowercased() })
         let results = ExerciseLibrary.search(query, excluding: excluding.union(namesInRoutine).union(store.hiddenExercises))
+            .filter { exercise in
+                if machines { return !Technogym.keywords(exercise.name).isEmpty }
+                return !query.isEmpty || Technogym.station(exercise.name) == nil
+            }
         let matchingRoutine = inRoutine.filter { ExerciseLibrary.matches($0.name, query: query, group: $0.group) }
         let groups = [preferred].compactMap { $0 } + MuscleGroup.allCases.filter { $0 != preferred }
         NavigationStack {
             List {
+                Toggle("Technogym", isOn: $machines)
                 if let removeFromRoutine, !matchingRoutine.isEmpty {
                     Section("In this routine") {
                         ForEach(matchingRoutine) { exercise in
@@ -70,7 +76,7 @@ struct ExerciseSearch: View {
             }
             .navigationTitle("Exercises").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "Exercise or muscle group")
+                        prompt: "Exercise, machine or muscle group")
             .autocorrectionDisabled()
             .sheet(item: $techniqueExercise) { exercise in
                 ExerciseTechniqueView(exercise: exercise).presentationDetents([.medium, .large])

@@ -73,22 +73,27 @@ def pose(m, t, alternate=False):
         line(a, b, 1.8, CABLE)
         line(b, b, 6, METAL)
 
-    leg = m in 'legPress kneeExtension seatedCurl proneCurl squat singleSquat hack smith hinge cableHinge spread squeeze kickback calf inversion'.split()
-    core = m in 'twist floorCrunch crunch reverseCrunch kneelingCrunch bridge thrust deadBug'.split()
-    seated = m in 'legPress kneeExtension seatedCurl spread squeeze inversion chest fly overhead neutral arnold machinePress delts rearFly pulldown row lowRow highRow singleRow inclineCurl sittingCurl preacher armExtension crunch'.split()
-    press = m in ('bench', 'incline', 'inclineDumbbells')
+    leg = m in 'standingCurl standingCalf seatedCalf calfPress hipOut hipIn hipBack hipFront gluteDrive machineLift legPress kneeExtension seatedCurl proneCurl squat singleSquat hack smith hinge cableHinge spread squeeze kickback calf inversion'.split()
+    core = m in 'lumbar backBench rotary totalAbs twist floorCrunch crunch reverseCrunch kneelingCrunch bridge thrust deadBug'.split()
+    seated = m in 'seatedCalf calfPress inclineMachine reverseMachine pullOver traction lumbar seatedDip totalAbs rotary legPress kneeExtension seatedCurl spread squeeze inversion chest fly overhead neutral arnold machinePress delts rearFly pulldown row lowRow highRow singleRow inclineCurl sittingCurl preacher armExtension crunch'.split()
+    press = m in ('decline','bench', 'incline', 'inclineDumbbells')
     supine = press or m == 'skull'
     ground = m in ('bridge','thrust','floorCrunch','deadBug','reverseCrunch')
-    squat = m in ('squat','smith','hack','singleSquat','hinge','cableHinge')
+    squat = m in ('machineLift','squat','smith','hack','singleSquat','hinge','cableHinge')
     prone = m in ('proneCurl','inclinedRow','tBar')
     hip, spine = Z*92, Z
     if seated:
         hip = Z*51
+        if m == 'lumbar': spine=arc(50+40*t)
+        if m == 'totalAbs': spine=arc(95-38*t)
+        if m == 'inclineMachine': spine=arc(115)
         if m == 'inclineCurl': spine = arc(112)
         if m in ('rearFly','sittingCurl'): spine = arc(38 if m == 'rearFly' else 62)
         if m == 'crunch': spine = arc(90-50*t)
         bench(hip+V(-6,0,-18), hip+V(22,0,-18))
-        if m in ('legPress','kneeExtension','seatedCurl','spread','squeeze','chest','fly','overhead','neutral','arnold','machinePress','inclineCurl'):
+        if m=='lumbar': line(hip+spine*46-X*16-Y*20,hip+spine*46-X*16+Y*20,12)
+        if m=='reverseMachine': line(hip+X*18,hip+X*18+Z*45,13)
+        if m in ('inclineMachine','pullOver','seatedDip','legPress','kneeExtension','seatedCurl','spread','squeeze','chest','fly','overhead','neutral','arnold','machinePress','inclineCurl'):
             line(hip-X*19, hip-X*19+spine*49, 16)
     elif squat:
         hinge = m in ('hinge','cableHinge')
@@ -103,6 +108,7 @@ def pose(m, t, alternate=False):
             line(hip-X*18,hip-X*18+spine*56,19)
     elif supine:
         hip, spine = Z*51, arc(150 if m in ('incline','inclineDumbbells') else 180)
+        if m=='decline': spine=arc(194)
         bench(hip-Z*20+X*19,hip-Z*20)
         line(hip-Z*20,hip-Z*20+spine*73,21)
         line(hip-Z*20+spine*60, V(-60,0,3),6)
@@ -129,13 +135,18 @@ def pose(m, t, alternate=False):
         hip,spine=V(-9,0,49),arc(84-58*t)
     elif m in ('pullUp','dip'):
         hip=Z*(76+40*t)
-    elif m=='calf':
+    elif m=='backBench':
+        hip=Z*68
+        spine=arc(-12+57*t)
+        line(hip-Z*12,V(-32,0,3),13)
+    elif m=='gluteDrive': spine=arc(58)
+    elif m in ('calf','standingCalf'):
         hip=V(17,0,5)-arc(-45*t)*17+Z*84
     elif m=='kickback':
         spine=arc(72)
 
     shoulder=hip+spine*54
-    across=yaw(90+(t*100-50 if m=='twist' else 0))
+    across=yaw(90+(t*100-50 if m=='twist' else 48*t if m=='rotary' else 0))
     head=shoulder+spine*23
     torso=MOVE if core else BODY
     line(hip,shoulder,24,torso)
@@ -175,6 +186,19 @@ def pose(m, t, alternate=False):
                 toe=arc(angle+90)
                 pad=a+toe*(9 if m=='kneeExtension' else -9)
                 line(pad-out*9,pad+out*9,11)
+            if m=='seatedCalf':
+                a=V(59,10*sign,5)-arc(-36*t)*17
+                k=bend(root,a,Z,42)
+                toe=arc(-36*t)
+                line(k+Z*10-out*10,k+Z*10+out*10,10)
+            if m=='calfPress':
+                a=root+arc(-18)*84
+                k=root+arc(-18)*42
+                toe=arc(78-32*t)
+                line(a+toe*17-Z*9,a+toe*17+Z*9,8)
+            if m=='totalAbs':
+                k=root+arc(26*t)*42
+                a=k-Z*42
             if m=='legPress':
                 a=root+V(52+28*t,0,19)
                 k=bend(root,a,Z,42)
@@ -238,10 +262,26 @@ def pose(m, t, alternate=False):
             k=root-Z*42
             a=k+arc(202)*42
             line(k-out*10-Z*8,k+out*10-Z*8,9)
-        elif m=='calf':
+        elif m=='backBench':
+            k=root+arc(225)*42
+            a=k+arc(225)*42
+        elif m in ('standingCurl','hipOut','hipIn','hipFront','hipBack','gluteDrive') and moving:
+            direction=arc(-90)
+            if m in ('hipIn','hipOut'): direction=arc(-86+35*(t if m=='hipOut' else 1-t),out)
+            if m=='hipFront': direction=arc(-86+68*t)
+            if m=='hipBack': direction=arc(-85-33*t)
+            if m=='gluteDrive': direction=arc(-62-68*t)
+            k=root+direction*42
+            a=k+direction*42
+            if m=='hipFront': a=k-Z*42
+            if m=='standingCurl': a=k+arc(-94-96*t)*42
+            if m=='gluteDrive': a=k+arc(-158+28*t)*42
+            pad=a if m in ('standingCurl','gluteDrive') else k
+            line(pad-out*9,pad+out*9,12)
+        elif m in ('calf','standingCalf'):
             k=root-Z*42
-            a=k+(Z*(-42) if moving else arc(204)*42)
-            toe=arc(-45*t) if moving else arc(-70)
+            a=k+(Z*(-42) if moving or m=="standingCalf" else arc(204)*42)
+            toe=arc(-45*t) if moving or m=="standingCalf" else arc(-70)
         elif m=='kickback' and moving:
             k=root+arc(-90-33*t)*42
             a=k+arc(-95-33*t)*42
@@ -265,6 +305,37 @@ def pose(m, t, alternate=False):
             h=center+out*(18+(13*(1-t) if m=='inclineDumbbells' else 0))
             pole=V(1.35,sign,0)
             if m=='inclineDumbbells': weight=Y
+        elif m=='inclineMachine':
+            h=s+V(16+32*t,0,-1+35*t)
+            line(h-out*7,h+out*7,5,METAL)
+        elif m=='reverseMachine':
+            h=s+yaw(sign*(5+84*t))*57
+            pole=out-Z*.3
+            line(h-Z*8,h+Z*8,5,METAL)
+        elif m=='pullOver':
+            e=s+arc(104-177*t)*30
+            h=e+arc(178-177*t)*30
+            line(e-out*9,e+out*9,11)
+        elif m=='traction':
+            h=s+V(10,sign*10,56-53*t)
+            pole=out-X*.6
+            line(h-out*10,h+out*10,5,METAL)
+        elif m=='seatedDip':
+            h=s+V(12,sign*5,-16-41*t)
+            line(h-X*9,h+X*9,6,METAL)
+        elif m in ('lumbar','backBench','totalAbs','rotary'):
+            h=shoulder+forward*19-across*(sign*6)-spine*10
+            if m=='rotary': h=shoulder+yaw(48*t)*27+across*(sign*19)
+            pole=out-spine
+        elif m=='machineLift':
+            h=s+V(0,sign*8,-59)
+            line(h-X*11,h+X*11,5,METAL)
+        elif m=='standingCalf':
+            h=s+X*15
+            line(s+Z*10-X*10,s+Z*10+X*10,11)
+        elif m in ('hipFront','hipBack','hipIn','hipOut','standingCurl','gluteDrive'):
+            h=s+V(35,0,-18)
+            line(h,V(h[0],h[1],3),4)
         elif m=='skull':
             e=s+Z*30
             h=e+arc(182-92*t)*30

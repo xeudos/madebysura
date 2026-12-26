@@ -388,7 +388,7 @@ final class RunBridgeTests: XCTestCase {
         XCTAssertEqual(step.workout.phases.filter { $0.kind == .work }.map(\.duration), Array(repeating: 120, count: 5))
         XCTAssertEqual(step.workout.phases.filter { $0.kind == .rest }.map(\.duration), [60, 60, 60, 60])
         XCTAssertEqual(step.workout.phases.last?.kind, .cooldown)
-        XCTAssertEqual(step.workout.totalDuration, 1465)
+        XCTAssertEqual(step.workout.totalDuration, 1440)
         XCTAssertNotEqual(step.workout.name, RunPlan.steps[start].workout.name)
         XCTAssertEqual(RunPlan.nextIndex(from: bridge, verdict: .red), start)
         XCTAssertEqual(RunPlan.nextIndex(from: bridge, verdict: .orange), bridge)
@@ -429,5 +429,50 @@ final class ExerciseTechniqueTests: XCTestCase {
             XCTAssertNotNil(ExerciseTechnique.forExercise(exercise.name), exercise.name)
         }
         XCTAssertNil(ExerciseTechnique.forExercise("My custom movement"))
+    }
+}
+
+final class RunWalkAndRoutineTests: XCTestCase {
+    func testAllRunCountdownsAreInsideTheWalk() {
+        for step in RunPlan.steps {
+            let phases = step.workout.phases
+            XCTAssertFalse(phases.contains { $0.kind == .prepare },step.id)
+            XCTAssertEqual(phases.first?.duration,300)
+            XCTAssertEqual(phases.last?.duration,300)
+            for i in phases.indices where phases[i].kind == .work {
+                XCTAssertTrue(phases[i-1].runWalk)
+                XCTAssertEqual(CountdownSchedule.lead(for: phases,index: i-1,warning: 0),5)
+                XCTAssertEqual(CountdownSchedule.lead(for: phases,index: i,warning: 5),0)
+            }
+        }
+        let phases = RunPlan.steps[3].workout.phases
+        XCTAssertEqual(TimelineSnapshot.at(295,phases: phases).remaining,5)
+        XCTAssertEqual(TimelineSnapshot.at(300,phases: phases).index,1)
+        XCTAssertEqual(TimelineSnapshot.at(475,phases: phases).remaining,5)
+        XCTAssertEqual(TimelineSnapshot.at(480,phases: phases).index,3)
+    }
+
+    func testCopiedRoutineIsIndependent() {
+        let source = Routine.starters[0]
+        var copy = source.duplicate(existing: [source])
+        let ids = Set((source.exercises + source.rehab).map(\.id))
+        XCTAssertNotEqual(copy.id,source.id)
+        XCTAssertTrue(ids.isDisjoint(with: (copy.exercises + copy.rehab).map(\.id)))
+        XCTAssertEqual(copy.exercises.map(\.weight),source.exercises.map(\.weight))
+        XCTAssertEqual(copy.rehab.map(\.reps),source.rehab.map(\.reps))
+        copy.exercises[0].weight += 5
+        XCTAssertNotEqual(copy.exercises[0].weight,source.exercises[0].weight)
+        XCTAssertNotEqual(copy.name,source.duplicate(existing: [source,copy]).name)
+    }
+
+    func testMachineSearchAndExclusions() {
+        let results = ExerciseLibrary.search("technogym 900 traction",excluding: [])
+        XCTAssertEqual(results.map(\.name),["Selection 900 Vertical Traction"])
+        XCTAssertTrue(ExerciseLibrary.search("Pure Strength Leg Press",excluding: []).isEmpty)
+        XCTAssertTrue(ExerciseLibrary.search("technogym squat",excluding: []).isEmpty)
+        XCTAssertFalse(ExerciseLibrary.search("Cable Station 8",excluding: []).isEmpty)
+        XCTAssertTrue(Technogym.cardio.contains("Skillrow"))
+        XCTAssertTrue(ExerciseLibrary.search("Skillrow",excluding: []).isEmpty)
+        XCTAssertEqual(Set(Technogym.exercises.map(\.name)).count,Technogym.stations.count)
     }
 }

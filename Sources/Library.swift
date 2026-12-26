@@ -85,7 +85,7 @@ enum ExerciseLibrary {
             e(.core, "Cable crunch", 0, reps: 8),
             e(.core, "Dead bug", 0, .bodyweight),
             e(.core, "Pallof press", 0, reps: 8, increment: 1.25)
-        ]
+        ] + Technogym.exercises
     }()
 
     private static let groups: [String: MuscleGroup] = {
@@ -99,7 +99,10 @@ enum ExerciseLibrary {
     static func group(of name: String) -> MuscleGroup? { groups[name.lowercased()] }
 
     /// Not possible yet because of the ankle/tendon: never picked by shuffle.
-    static let notYet: Set<String> = ["leg press", "hack squat machine", "smith machine squat", "goblet squat"]
+    static let notYet: Set<String> = {
+        let blocked: Set<String> = ["leg press", "hack squat machine", "smith machine squat", "goblet squat"]
+        return blocked.union(Technogym.stations.filter { blocked.contains($0.movement.lowercased()) }.map { $0.name.lowercased() })
+    }()
 
     static func exercises(in group: MuscleGroup) -> [Exercise] { all.filter { $0.group == group } }
 
@@ -110,8 +113,12 @@ enum ExerciseLibrary {
                         pick: (Int) -> Int = { Int.random(in: 0..<$0) }) -> Exercise? {
         guard let group = exercise.group else { return nil }
         let taken = Set(names.map { $0.lowercased() }).union([exercise.name.lowercased()])
+        let branded = Technogym.station(exercise.name) != nil
+        let movements = Set(taken.map { Technogym.station($0)?.movement.lowercased() ?? $0 })
         let options = exercises(in: group).filter {
-            !taken.contains($0.name.lowercased()) && !notYet.contains($0.name.lowercased())
+            let item = Technogym.station($0.name)
+            guard branded == (item != nil), !movements.contains(item?.movement.lowercased() ?? $0.name.lowercased()) else { return false }
+            return !taken.contains($0.name.lowercased()) && !notYet.contains($0.name.lowercased())
         }
         guard !options.isEmpty else { return nil }
         let template = options[max(0, min(options.count - 1, pick(options.count)))]
@@ -130,9 +137,9 @@ enum ExerciseLibrary {
 
 extension ExerciseLibrary {
     static func matches(_ name: String, query: String, group: MuscleGroup? = nil) -> Bool {
-        let text = name + " " + (group?.title ?? "")
+        let text = name + " " + Technogym.keywords(name)
         return query.split { !$0.isLetter && !$0.isNumber }.allSatisfy {
-            text.localizedStandardContains(String($0))
+            text.localizedStandardContains(String($0)) || group?.title.lowercased() == $0.lowercased()
         }
     }
 

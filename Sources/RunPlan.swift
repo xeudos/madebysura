@@ -32,7 +32,7 @@ enum RunPlan {
         let walkText = walk % 60 == 0 ? "\(walk / 60) min" : String(format: "%.1f min", Double(walk) / 60)
         let workout = Workout(name: "Run · \(rounds) × \(runText) · \(walkText) walk",
             before: [TimerBlock(.warmup, 300, name: "Walk · 5 km/h")],
-            loop: [TimerBlock(.getReady, 5), TimerBlock(.work, run, name: "Run · \(formatKg(speed)) km/h"),
+            loop: [TimerBlock(.work, run, name: "Run · \(formatKg(speed)) km/h"),
                    TimerBlock(.rest, walk, name: "Walk · 5 km/h")],
             after: [TimerBlock(.cooldown, 300, name: "Walk · 4.5 km/h")],
             rounds: rounds, trackPain: true)
@@ -43,7 +43,7 @@ enum RunPlan {
     static func continuous(id: String, phase: Int, minutes: Int, speed: Double) -> RunStep {
         let workout = Workout(name: "Run · \(minutes) min at \(formatKg(speed)) km/h",
             before: [TimerBlock(.warmup, 300, name: "Walk · 5 km/h")],
-            loop: [TimerBlock(.getReady, 5), TimerBlock(.work, minutes * 60, name: "Run · \(formatKg(speed)) km/h")],
+            loop: [TimerBlock(.work, minutes * 60, name: "Run · \(formatKg(speed)) km/h")],
             after: [TimerBlock(.cooldown, 300, name: "Walk · 4.5 km/h")],
             rounds: 1, trackPain: true)
         return RunStep(id: id, phase: phase, title: "\(minutes) min continuous",

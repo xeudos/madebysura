@@ -2,6 +2,9 @@ import Foundation
 
 struct ExerciseTechnique {
     enum Motion: String, CaseIterable {
+        case standingCurl, standingCalf, seatedCalf, calfPress, hipOut, hipIn, hipBack, hipFront
+        case gluteDrive, machineLift, inclineMachine, reverseMachine, pullOver, traction
+        case lumbar, seatedDip, totalAbs, rotary, decline, backBench
         case hack, smith, cableFly, neutral, arnold, lowRow, singleRow, highRow, singlePush
         case legPress, kneeExtension, proneCurl, seatedCurl, squat, singleSquat, hinge
         case spread, squeeze, bridge, thrust, kickback, bench, incline
@@ -17,7 +20,8 @@ struct ExerciseTechnique {
     let cue: String
 
     static func forExercise(_ name: String) -> Self? {
-        guides[name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()]
+        let key = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return guides[(Technogym.station(key)?.movement ?? key).lowercased()]
     }
 
     private static let guides: [String: Self] = {
@@ -87,6 +91,26 @@ struct ExerciseTechnique {
         add(["Pallof press"], .pallof, "Press the handle straight out from your chest. Keep your torso facing forward against the cable’s pull.")
         add(["Ankle inversion (cable)", "Cable inversion"], .inversion, "Keep your shin still and turn the sole of your foot inward. Use the range and load in your rehab plan.")
         add(["Single-leg calf raise"], .calf, "Use support for balance. Lift your heel and lower it slowly with your weight over the forefoot.")
+        add(["Standing leg curl"], .standingCurl, "Keep your thigh still. Curl one heel toward your glutes, then lower slowly.")
+        add(["Standing calf machine"], .standingCalf, "Lift your heels together and lower under control.")
+        add(["Seated calf machine"], .seatedCalf, "Keep your forefeet planted and raise the knee pad by lifting your heels.")
+        add(["Calf press"], .calfPress, "Keep the knees steady and press the platform away through the balls of your feet.")
+        add(["Standing hip abduction"], .hipOut, "Stand tall and move one leg out to the side against the pad.")
+        add(["Standing hip adduction"], .hipIn, "Draw the working leg inward while keeping your pelvis steady.")
+        add(["Hip extension machine"], .hipBack, "Press the thigh pad backward without arching your back.")
+        add(["Hip flexion machine"], .hipFront, "Bring your knee forward and up against the pad. Lower slowly.")
+        add(["Glute press"], .gluteDrive, "Keep your hips level and press one foot back against the platform.")
+        add(["Machine deadlift"], .machineLift, "Keep the handles close. Extend your hips and knees together and return slowly.")
+        add(["Incline chest machine"], .inclineMachine, "Keep your back on the pad and push the handles forward and upward.")
+        add(["Reverse fly machine"], .reverseMachine, "Keep your chest supported. Sweep your arms apart with a small bend in the elbows.")
+        add(["Pullover machine"], .pullOver, "Keep your ribs down and draw the elbow pads down toward your sides.")
+        add(["Vertical traction"], .traction, "Pull the handles down toward your shoulders, then slowly extend your arms.")
+        add(["Back extension machine"], .lumbar, "Keep your hips seated. Press into the back pad until upright, then return slowly.")
+        add(["Seated dip machine"], .seatedDip, "Keep your shoulders down and press the handles toward your hips.")
+        add(["Total abdominal"], .totalAbs, "Bring your ribs and knees toward one another, then return slowly.")
+        add(["Rotary torso"], .rotary, "Rotate against the pads and return slowly. Repeat on the other side.")
+        add(["Decline bench press"], .decline, "Secure your legs. Lower the bar toward your chest, then press up over your shoulders.")
+        add(["Back extension bench"], .backBench, "Hinge at your hips and return until your body is in a straight line.")
         return result
     }()
 }
