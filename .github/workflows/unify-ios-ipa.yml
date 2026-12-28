@@ -1,0 +1,62 @@
+name: Build Unify iOS IPA
+on:
+  push:
+    branches: [unify-ios-build]
+    paths: ['.github/workflows/unify-ios-ipa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Unify v3.1.0
+        uses: actions/checkout@v4
+        with:
+          repository: arturschwarz/unify
+          ref: c8fffffdcfb95609197b556d83a71c59755ec631
+          persist-credentials: false
+          lfs: true
+      - name: Prepare Xcode
+        run: |
+          set -euo pipefail
+          XC=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
+          xcodebuild -version
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+      - name: Build unsigned device app
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcodebuild build -project Unify.xcodeproj -scheme UnifyiOS -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build/device.log
+      - name: Package and verify
+        run: |
+          set -euo pipefail
+          mkdir -p build/package/Payload
+          ditto build/device/Build/Products/Release-iphoneos/Unify.app build/package/Payload/Unify.app
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' build/package/Payload/Unify.app/Info.plist
+          lipo -info build/package/Payload/Unify.app/Unify
+          lipo -verify_arch arm64 build/package/Payload/Unify.app/Unify
+          (cd build/package && zip -qry ../Unify-3.1.0-unsigned.ipa Payload)
+          python3 -c 'import zipfile; z=zipfile.ZipFile("build/Unify-3.1.0-unsigned.ipa"); assert z.testzip() is None; assert "Payload/Unify.app/Unify" in z.namelist()'
+          shasum -a 256 build/Unify-3.1.0-unsigned.ipa > build/Unify-3.1.0-unsigned.ipa.sha256
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Unify-3.1.0-unsigned-IPA
+          path: |
+            build/Unify-3.1.0-unsigned.ipa
+            build/Unify-3.1.0-unsigned.ipa.sha256
+          if-no-files-found: error
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Unify-build-log
+          path: build/device.log
+          if-no-files-found: ignore
