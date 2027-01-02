@@ -5,26 +5,43 @@ struct ExerciseSearch: View {
     var excluding: Set<String> = []
     var inRoutine: [Exercise] = []
     var removeFromRoutine: ((Exercise) -> Void)? = nil
-    var custom: (() -> Void)? = nil
     let pick: (Exercise) -> Void
     @EnvironmentObject private var store: WorkoutStore
     @Environment(\.dismiss) private var dismiss
-    @State private var machines = false
+    @State private var creating = false
+    @State private var draft = Exercise(name: "", weight: 0)
+    @State private var saveFailed = false
     @State private var query = ""
     @State private var techniqueExercise: Exercise?
 
+    private var taken: Set<String> {
+        Set((Array(excluding) + inRoutine.map(\.name)).map { ExerciseLibrary.key($0) })
+    }
+
+    private var warning: String? {
+        let key = ExerciseLibrary.key(draft.name)
+        if key.isEmpty { return nil }
+        if taken.contains(key) { return "Already in this workout." }
+        if !store.customNameAvailable(key) { return "Already in your library. Choose another name." }
+        if !draft.weight.isFinite || draft.weight < 0 { return "Enter a valid weight." }
+        return nil
+    }
+
+    private func create() {
+        guard warning == nil, !ExerciseLibrary.key(draft.name).isEmpty else { return }
+        guard let template = store.createCustomExercise(draft) else { saveFailed = true; return }
+        dismiss()
+        pick(template)
+    }
+
     var body: some View {
-        let namesInRoutine = Set(inRoutine.map { $0.name.lowercased() })
-        let results = ExerciseLibrary.search(query, excluding: excluding.union(namesInRoutine).union(store.hiddenExercises))
-            .filter { exercise in
-                if machines { return !Technogym.keywords(exercise.name).isEmpty }
-                return !query.isEmpty || Technogym.station(exercise.name) == nil
-            }
+        let results = ExerciseLibrary.search(query, excluding: taken.union(store.hiddenExercises),
+                                             custom: store.customExercises)
         let matchingRoutine = inRoutine.filter { ExerciseLibrary.matches($0.name, query: query, group: $0.group) }
         let groups = [preferred].compactMap { $0 } + MuscleGroup.allCases.filter { $0 != preferred }
+        let sections: [MuscleGroup?] = groups.map { Optional($0) } + [nil]
         NavigationStack {
             List {
-                Toggle("Technogym", isOn: $machines)
                 if let removeFromRoutine, !matchingRoutine.isEmpty {
                     Section("In this routine") {
                         ForEach(matchingRoutine) { exercise in
@@ -43,10 +60,10 @@ struct ExerciseSearch: View {
                 if results.isEmpty && matchingRoutine.isEmpty {
                     ContentUnavailableView.search(text: query)
                 }
-                ForEach(groups) { group in
+                ForEach(sections, id: \.self) { group in
                     let choices = results.filter { $0.group == group }
                     if !choices.isEmpty {
-                        Section(group.title) {
+                        Section(group?.title ?? "Other") {
                             ForEach(choices) { exercise in
                                 Button {
                                     dismiss()
@@ -59,7 +76,7 @@ struct ExerciseSearch: View {
                                 }.buttonStyle(.plain)
                                     .contextMenu { techniqueButton(for: exercise) }
                                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                                        if custom != nil {
+                                        if removeFromRoutine != nil {
                                             Button {
                                                 store.hiddenExercises.insert(exercise.name.lowercased())
                                             } label: { Label("Hide", systemImage: "eye.slash") }
@@ -70,22 +87,40 @@ struct ExerciseSearch: View {
                         }
                     }
                 }
-                if custom != nil, !store.hiddenExercises.isEmpty {
+                if removeFromRoutine != nil, !store.hiddenExercises.isEmpty {
                     Button("Restore hidden exercises") { store.hiddenExercises.removeAll() }
                 }
             }
             .navigationTitle("Exercises").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "Exercise, machine or muscle group")
+                        prompt: "Exercise or muscle group")
             .autocorrectionDisabled()
             .sheet(item: $techniqueExercise) { exercise in
                 ExerciseTechniqueView(exercise: exercise).presentationDetents([.medium, .large])
             }
-            .toolbar {
-                if let custom {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { custom(); dismiss() } label: { Label("Add custom exercise", systemImage: "plus") }
+            .navigationDestination(isPresented: $creating) {
+                ExerciseForm(exercise: $draft, warning: warning)
+                    .navigationTitle("New exercise")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Save", action: create)
+                                .disabled(ExerciseLibrary.key(draft.name).isEmpty || warning != nil)
+                                .accessibilityIdentifier("exercise.save")
+                        }
                     }
+                    .alert("Exercise could not be saved", isPresented: $saveFailed) {
+                        Button("OK") {}
+                    } message: { Text("Check your available storage and try again.") }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        draft = Exercise(name: query.trimmingCharacters(in: .whitespacesAndNewlines),
+                                         weight: 0, group: preferred)
+                        creating = true
+                    } label: { Label("Add custom exercise", systemImage: "plus") }
+                    .accessibilityIdentifier("exercise.create")
                 }
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
             }

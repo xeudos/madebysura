@@ -17,6 +17,7 @@ final class WorkoutStore: ObservableObject {
     /// Get ready countdown before every set in the gym.
     let gymGetReady = 5
     /// Weights you set for exercises that were shuffled out, by lowercase name.
+    @Published private(set) var customExercises: [Exercise] = []
     @Published var remembered: [String: Exercise] { didSet { save(remembered, key: "remembered.v1") } }
     /// The current step of the run plan.
     @Published var runStepID: String { didSet { defaults.set(runStepID, forKey: "runStep.v1") } }
@@ -55,11 +56,7 @@ final class WorkoutStore: ObservableObject {
             defaults.set(true, forKey: "presets.v3")
         }
         presets = savedPresets
-        remembered = load("remembered.v1", fallback: [String: Exercise]()).mapValues { exercise in
-            var exercise = exercise
-            exercise.reps = 8
-            return exercise
-        }
+        remembered = load("remembered.v1", fallback: [String: Exercise]())
         runStepID = defaults.string(forKey: "runStep.v1") ?? "p1-2"
         stretchFirst = defaults.object(forKey: "stretchFirst.v1") == nil ? true : defaults.bool(forKey: "stretchFirst.v1")
         weeklyGoal = defaults.object(forKey: "weeklyGoal.v35") == nil ? 4 : defaults.integer(forKey: "weeklyGoal.v35")
@@ -106,6 +103,23 @@ final class WorkoutStore: ObservableObject {
         haptics = defaults.object(forKey: "haptics.v1") == nil ? true : defaults.bool(forKey: "haptics.v1")
         keepAwake = defaults.object(forKey: "awake.v1") == nil ? true : defaults.bool(forKey: "awake.v1")
         hiddenExercises = Set(defaults.stringArray(forKey: "hiddenExercises.v1") ?? [])
+        customExercises = load("customExercises.v1", fallback: [Exercise]())
+        if !defaults.bool(forKey: "customExercises.v312") {
+            var known = ExerciseLibrary.builtInNames.union(customExercises.map { ExerciseLibrary.key($0.name) })
+            known.formUnion(["", "new exercise", "rehab exercise"])
+            known.formUnion(Routine.ankleRehab.map { ExerciseLibrary.key($0.name) })
+            var imported = customExercises
+            for var item in savedRoutines.flatMap({ $0.exercises }) + Array(remembered.values) {
+                let key = ExerciseLibrary.key(item.name)
+                guard Technogym.station(key) == nil, known.insert(key).inserted else { continue }
+                item.id = UUID()
+                imported.append(item)
+            }
+            if save(imported, key: "customExercises.v1") {
+                customExercises = imported
+                defaults.set(true, forKey: "customExercises.v312")
+            }
+        }
         if upgradeRoutines || trimPush {
             save(routines, key: "routines.v1")
             if storageError == nil {
@@ -114,11 +128,16 @@ final class WorkoutStore: ObservableObject {
             }
         }
     }
-    private func save<T: Encodable>(_ value: T, key: String) {
+    @discardableResult
+    private func save<T: Encodable>(_ value: T, key: String) -> Bool {
         do {
             let data = try JSONEncoder().encode(value)
             try data.write(to: folder.appendingPathComponent(key + ".json"), options: .atomic)
-        } catch { storageError = "Your latest changes could not be saved. Please check available storage." }
+            return true
+        } catch {
+            storageError = "Your latest changes could not be saved. Please check available storage."
+            return false
+        }
     }
     func savePreset() {
         var copy = draft
@@ -144,6 +163,44 @@ extension WorkoutStore {
 // MARK: - Gym
 
 extension WorkoutStore {
+    func customNameAvailable(_ name: String) -> Bool {
+        let key = ExerciseLibrary.key(name)
+        return !key.isEmpty && !ExerciseLibrary.builtInNames.contains(key)
+            && !customExercises.contains { ExerciseLibrary.key($0.name) == key }
+    }
+
+    /// The library owns its own template. Each routine or session receives a fresh ID.
+    func createCustomExercise(_ draft: Exercise) -> Exercise? {
+        guard customNameAvailable(draft.name), draft.weight.isFinite, draft.weight >= 0 else { return nil }
+        var template = draft
+        template.id = UUID()
+        template.name = draft.name.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let updated = [template] + customExercises
+        guard save(updated, key: "customExercises.v1") else { return nil }
+        customExercises = updated
+        hiddenExercises.remove(template.name.lowercased())
+        return template
+    }
+
+    func freshExercise(_ template: Exercise) -> Exercise {
+        if customExercises.contains(where: { $0.id == template.id }) {
+            return ExerciseLibrary.fresh(template)
+        }
+        return ExerciseLibrary.fresh(template, remembered: remembered)
+    }
+
+    func syncCustomExercise(_ item: Exercise) {
+        let key = ExerciseLibrary.key(item.name)
+        guard let i = customExercises.firstIndex(where: { ExerciseLibrary.key($0.name) == key }) else { return }
+        var updated = customExercises
+        var template = item
+        template.id = updated[i].id
+        template.name = updated[i].name
+        guard template != updated[i] else { return }
+        updated[i] = template
+        if save(updated, key: "customExercises.v1") { customExercises = updated }
+    }
+
     func exercise(_ id: UUID) -> Exercise? {
         for routine in routines {
             if let match = routine.exercises.first(where: { $0.id == id }) ?? routine.rehab.first(where: { $0.id == id }) {
@@ -171,10 +228,12 @@ extension WorkoutStore {
         guard var item = exercise(id) else { return }
         item.setWeight(weight, at: .regular, alternative: alternative)
         update(item)
+        syncCustomExercise(item)
     }
 
     /// Keeps the weight of an exercise that is not in a routine (picked or swapped in a session).
     func remember(_ exercise: Exercise) {
+        syncCustomExercise(exercise)
         remembered[exercise.name.lowercased()] = exercise
     }
 
@@ -188,7 +247,8 @@ extension WorkoutStore {
 
     func apply(_ suggestion: WeightSuggestion) {
         if exercise(suggestion.exerciseID) == nil {
-            var known = remembered[suggestion.name.lowercased()]
+            var known = customExercises.first { $0.name.lowercased() == suggestion.name.lowercased() }
+                ?? remembered[suggestion.name.lowercased()]
                 ?? ExerciseLibrary.all.first { $0.name.lowercased() == suggestion.name.lowercased() }
             known?.setWeight(suggestion.to, at: .regular)
             if let known { remember(known) }
@@ -240,7 +300,7 @@ extension WorkoutStore {
     @discardableResult
     func addFromLibrary(_ template: Exercise, to routineID: UUID) -> Exercise? {
         guard let r = routines.firstIndex(where: { $0.id == routineID }) else { return nil }
-        let new = ExerciseLibrary.fresh(template, remembered: remembered)
+        let new = freshExercise(template)
         routines[r].exercises.append(new)
         return new
     }

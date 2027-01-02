@@ -1,6 +1,6 @@
 import Foundation
 
-/// Product names stay separate so stack and plate loads never overwrite each other.
+/// Legacy mappings preserve technique guides for exercises already in a routine or log.
 enum Technogym {
     struct Station {
         let name: String
@@ -83,20 +83,6 @@ enum Technogym {
 
     static let index = Dictionary(uniqueKeysWithValues: stations.map { ($0.name.lowercased(), $0) })
     static func station(_ name: String) -> Station? { index[name.lowercased()] }
-    static let exercises = stations.map {
-        Exercise(name: $0.name, weight: 0, kind: $0.movement.hasPrefix("Assisted") ? .assist : .total, group: $0.group)
-    }
-
-    static let cableNames = "Dual Adjustable Pulley Performance Fitness Cable Tower High Low Pulley Cable Crossover Cable Station 4 5 8 12 16 Evolution Kinesis Personal Unica"
-    static func keywords(_ name: String) -> String {
-        if let item = station(name) { return "Technogym " + item.movement + " " + item.aliases }
-        let key = name.lowercased()
-        if key.contains("cable") || ["rope pushdown","face pull","pallof press","straight-arm pulldown","lat pulldown"].contains(key) {
-            return "Technogym " + cableNames
-        }
-        if key.contains("bench press") { return "Technogym Olympic Bench Personal Rack Personal" }
-        return ""
-    }
 
     static let cardio: [String] = {
         let common = ["Run","Climb","Bike","Recline","Synchro","Vario"]

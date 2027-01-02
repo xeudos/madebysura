@@ -287,3 +287,71 @@ final class LockScreenTests: XCTestCase {
         }
     }
 }
+
+final class CustomLibraryTests: XCTestCase {
+    func testCustomExerciseSurvivesReplacementRemovalAndRelaunch() async throws {
+        let suite = "library.\(UUID().uuidString)"
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try await MainActor.run {
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            let store = WorkoutStore(defaults: defaults, storageFolder: folder)
+            let draft = Exercise(name: "  My  row ", weight: 12.5, sets: 4, reps: 11,
+                                 rest: 75, increment: 1.25, group: .back)
+            let custom = try XCTUnwrap(store.createCustomExercise(draft))
+            XCTAssertEqual(custom.name, "My row")
+            XCTAssertFalse(store.customNameAvailable(" MY row "))
+            XCTAssertFalse(store.customNameAvailable("  LEG extension "))
+            XCTAssertNil(store.createCustomExercise(Exercise(name: "  ",weight: 1)))
+            let plan = store.routines[0].exercises.map { PlannedExercise(exercise: $0) }
+            let session = GymSession(title: "Test", items: plan, gym: .regular, getReady: 5,
+                                     cue: .off, countdownSeconds: 3, haptics: false, awake: false)
+            session.start()
+            defer { session.end() }
+            session.replaceExercise(at: 0, with: store.freshExercise(custom))
+            XCTAssertEqual(session.name(0), "My row")
+            XCTAssertNotEqual(session.items[0].exercise.id,custom.id)
+            session.replaceExercise(at: 0, with: plan[0].exercise)
+            let copy = try XCTUnwrap(store.addFromLibrary(custom,to: store.routines[0].id))
+            XCTAssertNotEqual(copy.id,custom.id)
+            store.setWeight(17.5,for: copy.id,alternative: false)
+            store.routines[0].exercises.removeAll { $0.id == copy.id }
+            let reloaded = WorkoutStore(defaults: defaults, storageFolder: folder)
+            let hits = ExerciseLibrary.search("my row",excluding: [],custom: reloaded.customExercises)
+            XCTAssertEqual(hits.count,1)
+            let saved = try XCTUnwrap(hits.first)
+            XCTAssertEqual(saved.id,custom.id)
+            XCTAssertEqual(saved.weight,17.5)
+            XCTAssertEqual(saved.group,.back)
+            XCTAssertEqual(saved.sets,4)
+            XCTAssertEqual(saved.reps,11)
+            XCTAssertEqual(saved.rest,75)
+            XCTAssertEqual(saved.increment,1.25)
+            XCTAssertTrue(ExerciseLibrary.search("my row", excluding: ["My row"], custom: hits).isEmpty)
+        }
+    }
+
+    func testLegacyCustomExerciseWithoutGroup() async throws {
+        let suite = "import.\(UUID().uuidString)"
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try await MainActor.run {
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            let store = WorkoutStore(defaults: defaults, storageFolder: folder)
+            let original = Exercise(name: "My own move", weight: 9, reps: 12)
+            store.routines[0].exercises += [original, Exercise(name: "Artis Chest Press",weight: 23)]
+            defaults.removeObject(forKey: "customExercises.v312")
+            let upgraded = WorkoutStore(defaults: defaults, storageFolder: folder)
+            XCTAssertEqual(upgraded.customExercises.map(\.name),["My own move"])
+            XCTAssertEqual(upgraded.exercise(original.id)?.reps,12)
+            XCTAssertNotNil(upgraded.routines[0].exercises.first { $0.name == "Artis Chest Press" })
+            XCTAssertTrue(defaults.bool(forKey: "customExercises.v312"))
+        }
+    }
+}

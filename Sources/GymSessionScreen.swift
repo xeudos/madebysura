@@ -214,7 +214,7 @@ struct GymSessionScreen: View {
                 .buttonStyle(PressStyle())
                 .changeExercise(group: session.items[index].exercise.group ?? ExerciseLibrary.group(of: session.name(index)),
                                         excluding: session.namesInSession) { template in
-                        session.replaceExercise(at: index, with: ExerciseLibrary.fresh(template, remembered: store.remembered))
+                        session.replaceExercise(at: index, with: store.freshExercise(template))
                     }
                 .accessibilityIdentifier("gym.choose.\(index)")
             }

@@ -180,3 +180,34 @@ final class ExerciseMenuTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Technique"].waitForExistence(timeout: 8))
     }
 }
+
+final class WorkoutExerciseCreationTests: XCTestCase {
+    func testCreateFromChangeExercise() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-stretchFirst.v1", "NO"]
+        app.launch()
+        let push = app.staticTexts["B · Push"].firstMatch
+        XCTAssertTrue(push.waitForExistence(timeout: 12))
+        push.tap()
+        let start = app.buttons["gym.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 8))
+        start.tap()
+        let first = app.buttons["gym.choose.0"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        first.press(forDuration: 0.9)
+        let change = app.buttons["Change exercise"].firstMatch
+        XCTAssertTrue(change.waitForExistence(timeout: 6))
+        change.tap()
+        let create = app.buttons["exercise.create"].firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 8))
+        create.tap()
+        let name = app.textFields["exercise.name"].firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 6))
+        name.tap()
+        let title = "Custom press " + String(UUID().uuidString.prefix(4))
+        name.typeText(title)
+        app.buttons["exercise.save"].firstMatch.tap()
+        let replacement = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@",title)).firstMatch
+        XCTAssertTrue(replacement.waitForExistence(timeout: 8))
+    }
+}

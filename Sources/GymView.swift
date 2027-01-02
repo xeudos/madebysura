@@ -144,7 +144,6 @@ struct RoutineDetailView: View {
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var showLibrary = false
-    @State private var addCustom = false
     @State private var exerciseSheet: ExerciseSheet?
     @State private var showSession = false
     /// Last time a row was slid sideways; taps right after a slide are ignored.
@@ -257,10 +256,9 @@ struct RoutineDetailView: View {
                 store.routines[index].name = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
             }.disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .sheet(isPresented: $showLibrary, onDismiss: addCustomIfRequested) {
+        .sheet(isPresented: $showLibrary) {
             ExerciseSearch(inRoutine: routine.exercises,
-                           removeFromRoutine: { removeExercise($0.id) },
-                           custom: { addCustom = true }) { template in
+                           removeFromRoutine: { removeExercise($0.id) }) { template in
                 if let new = store.addFromLibrary(template, to: routineID) { selected.insert(new.id) }
             }
         }
@@ -384,16 +382,6 @@ struct RoutineDetailView: View {
         }.buttonStyle(PressStyle())
     }
 
-    private func addCustomIfRequested() {
-        guard addCustom else { return }
-        addCustom = false
-        guard let index else { return }
-        let new = Exercise(name: "New exercise", weight: 20)
-        store.routines[index].exercises.append(new)
-        selected.insert(new.id)
-        exerciseSheet = .edit(EditTarget(id: new.id, isRehab: false))
-    }
-
     private func removeExercise(_ id: UUID) {
         guard let index else { return }
         store.routines[index].exercises.removeAll { $0.id == id }
@@ -437,7 +425,10 @@ struct ExerciseEditSheet: View {
         NavigationStack {
             Group {
                 if let binding {
-                    form(binding)
+                    ExerciseForm(exercise: binding)
+                        .onDisappear {
+                            if let item = store.exercise(exerciseID) { store.syncCustomExercise(item) }
+                        }
                 } else {
                     // The exercise was shuffled or deleted: just close.
                     Color.clear.onAppear { dismiss() }
@@ -448,10 +439,26 @@ struct ExerciseEditSheet: View {
         }
     }
 
-    private func form(_ exercise: Binding<Exercise>) -> some View {
+}
+
+struct ExerciseForm: View {
+    let exercise: Binding<Exercise>
+    var warning: String? = nil
+
+    var body: some View {
         Form {
             Section {
                 TextField("Name", text: exercise.name)
+                    .accessibilityIdentifier("exercise.name")
+                if let warning { Text(warning).font(.footnote).foregroundStyle(Theme.red) }
+                Picker("Muscle group", selection: exercise.group) {
+                    Text("Other").tag(nil as MuscleGroup?)
+                    ForEach(MuscleGroup.allCases) { group in
+                        Text(group.title).tag(Optional(group))
+                    }
+                }
+            }
+            Section {
                 Picker("Weight type", selection: exercise.kind) {
                     ForEach(WeightKind.allCases) { Text($0.title).tag($0) }
                 }

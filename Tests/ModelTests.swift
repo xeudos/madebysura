@@ -467,12 +467,14 @@ final class RunWalkAndRoutineTests: XCTestCase {
 
     func testMachineSearchAndExclusions() {
         let results = ExerciseLibrary.search("technogym 900 traction",excluding: [])
-        XCTAssertEqual(results.map(\.name),["Selection 900 Vertical Traction"])
+        XCTAssertTrue(results.isEmpty)
         XCTAssertTrue(ExerciseLibrary.search("Pure Strength Leg Press",excluding: []).isEmpty)
         XCTAssertTrue(ExerciseLibrary.search("technogym squat",excluding: []).isEmpty)
-        XCTAssertFalse(ExerciseLibrary.search("Cable Station 8",excluding: []).isEmpty)
+        XCTAssertTrue(ExerciseLibrary.search("Cable Station 8",excluding: []).isEmpty)
         XCTAssertTrue(Technogym.cardio.contains("Skillrow"))
         XCTAssertTrue(ExerciseLibrary.search("Skillrow",excluding: []).isEmpty)
-        XCTAssertEqual(Set(Technogym.exercises.map(\.name)).count,Technogym.stations.count)
+        XCTAssertTrue(ExerciseLibrary.all.allSatisfy { Technogym.station($0.name) == nil })
+        XCTAssertNotNil(ExerciseTechnique.forExercise("Selection 900 Vertical Traction"))
+        XCTAssertTrue(ExerciseLibrary.search("technogym",excluding: []).isEmpty)
     }
 }
